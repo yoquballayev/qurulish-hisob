@@ -1,0 +1,371 @@
+{% load humanize %}
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Qurilish Hisob — Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen pb-24 md:pb-8">
+
+<!-- YUQORI PANEL -->
+<header class="bg-slate-900/90 backdrop-blur border-b border-slate-800 sticky top-0 z-20">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+        <a href="{% url 'dashboard' %}" class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center font-bold text-lg shadow-lg shadow-indigo-600/20">Q</div>
+            <div>
+                <h1 class="text-base md:text-lg font-bold leading-tight">Qurilish Hisob</h1>
+                <p class="text-[11px] text-slate-400 md:hidden">Avtomatik moliya nazorati</p>
+            </div>
+        </a>
+        <!-- Desktop tugmalar -->
+        <div class="hidden md:flex items-center gap-2">
+            <button onclick="openModal('obyektModal')" class="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-sm font-medium transition">+ Obyekt</button>
+            <button onclick="openModal('avansModal')" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-sm font-medium transition">+ Avans</button>
+            <button onclick="openModal('xarajatModal')" class="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-sm font-medium transition">+ Xarajat</button>
+            <a href="{% url 'excel_export_all' %}" class="px-3.5 py-2 rounded-lg bg-teal-700 hover:bg-teal-600 text-sm font-medium transition">📥 Excel</a>
+            <a href="/admin/" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-sm text-slate-300 transition">Admin</a>
+        </div>
+        <!-- Mobil yuqori tugmalar -->
+        <div class="flex md:hidden items-center gap-1.5">
+            <a href="{% url 'excel_export_all' %}" class="px-2.5 py-1.5 rounded-lg bg-teal-700 text-xs font-medium">📥 Excel</a>
+            <a href="/admin/" class="px-2.5 py-1.5 rounded-lg bg-slate-800 text-xs text-slate-300">Admin</a>
+        </div>
+    </div>
+</header>
+
+<main class="max-w-6xl mx-auto px-4 py-4 md:py-6 space-y-5">
+
+    <!-- HOLAT VA FIRMA FILTRI -->
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-1.5 bg-slate-900 p-1 rounded-xl border border-slate-800 text-xs md:text-sm">
+            <a href="?holat=faol{% if tanlangan_firma %}&firma={{ tanlangan_firma }}{% endif %}" class="px-3 py-1.5 rounded-lg transition {% if holat == 'faol' %}bg-indigo-600 text-white font-medium{% else %}text-slate-400 hover:text-slate-200{% endif %}">Faol</a>
+            <a href="?holat=tugagan{% if tanlangan_firma %}&firma={{ tanlangan_firma }}{% endif %}" class="px-3 py-1.5 rounded-lg transition {% if holat == 'tugagan' %}bg-indigo-600 text-white font-medium{% else %}text-slate-400 hover:text-slate-200{% endif %}">Tugagan</a>
+            <a href="?holat=barchasi{% if tanlangan_firma %}&firma={{ tanlangan_firma }}{% endif %}" class="px-3 py-1.5 rounded-lg transition {% if holat == 'barchasi' %}bg-indigo-600 text-white font-medium{% else %}text-slate-400 hover:text-slate-200{% endif %}">Barchasi</a>
+        </div>
+
+        <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+            <a href="?holat={{ holat }}" class="shrink-0 px-3.5 py-1.5 rounded-full text-xs md:text-sm transition {% if not tanlangan_firma %}bg-slate-200 text-slate-900 font-semibold{% else %}bg-slate-900 border border-slate-800 text-slate-300{% endif %}">Barcha firmalar</a>
+            {% for firma in firmalar %}
+            <a href="?holat={{ holat }}&firma={{ firma.id }}" class="shrink-0 px-3.5 py-1.5 rounded-full text-xs md:text-sm transition {% if tanlangan_firma == firma.id %}bg-slate-200 text-slate-900 font-semibold{% else %}bg-slate-900 border border-slate-800 text-slate-300{% endif %}">{{ firma.nomi }}</a>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- UMUMIY JAMI KARTALARI -->
+    <div class="grid grid-cols-2 md:grid-cols-3 gap-3 md:gap-4">
+        <div class="col-span-2 md:col-span-1 bg-slate-900 border border-slate-800 rounded-2xl p-4 md:p-5">
+            <p class="text-xs md:text-sm text-slate-400">Umumiy Qoldiq (Kassa)</p>
+            <p class="text-2xl font-bold mt-1 {% if umumiy_qoldiq >= 0 %}text-sky-400{% else %}text-red-500{% endif %}">
+                {{ umumiy_qoldiq|floatformat:0|intcomma }} <span class="text-sm font-normal text-slate-400">so‘m</span>
+            </p>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 md:p-5">
+            <p class="text-xs md:text-sm text-slate-400">Jami Avans</p>
+            <p class="text-base md:text-2xl font-bold text-emerald-400 mt-1">{{ umumiy_avans|floatformat:0|intcomma }}</p>
+            <p class="text-[11px] text-slate-500">so‘m</p>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 md:p-5">
+            <p class="text-xs md:text-sm text-slate-400">Jami Xarajat</p>
+            <p class="text-base md:text-2xl font-bold text-rose-400 mt-1">{{ umumiy_xarajat|floatformat:0|intcomma }}</p>
+            <p class="text-[11px] text-slate-500">so‘m</p>
+        </div>
+    </div>
+
+    <!-- OBYEKTLAR KARTOCHKALARI -->
+    <section>
+        <div class="flex items-center justify-between mb-3">
+            <h2 class="text-base md:text-lg font-semibold">Obyektlar</h2>
+            <button onclick="openModal('obyektModal')" class="md:hidden text-xs px-3 py-1.5 rounded-lg bg-slate-800 text-indigo-400 font-medium">+ Obyekt qo‘shish</button>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4">
+            {% for obyekt in obyektlar %}
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 md:p-5 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[11px] px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300">{{ obyekt.firma.nomi }}</span>
+                        <span class="text-[11px] px-2 py-0.5 rounded-full {% if obyekt.faolmi %}bg-emerald-500/15 text-emerald-400{% else %}bg-slate-700 text-slate-400{% endif %}">
+                            {% if obyekt.faolmi %}Faol{% else %}Tugagan{% endif %}
+                        </span>
+                    </div>
+                    <a href="{% url 'obyekt_detail' obyekt.id %}" class="block text-base md:text-lg font-bold mt-2 hover:text-indigo-400 transition">
+                        {{ obyekt.nomi }} →
+                    </a>
+                </div>
+
+                <div class="mt-3 pt-3 border-t border-slate-800 space-y-1.5 text-xs md:text-sm">
+                    <div class="flex justify-between">
+                        <span class="text-slate-400">Avans:</span>
+                        <span class="text-emerald-400 font-medium">{{ obyekt.jami_avans|floatformat:0|intcomma }} so‘m</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-slate-400">Xarajat:</span>
+                        <span class="text-rose-400 font-medium">{{ obyekt.jami_xarajat|floatformat:0|intcomma }} so‘m</span>
+                    </div>
+                    <div class="flex justify-between pt-1.5 border-t border-slate-800/70">
+                        <span class="text-slate-300 font-semibold">Qoldiq:</span>
+                        <span class="font-bold {% if obyekt.qoldiq >= 0 %}text-sky-400{% else %}text-red-500{% endif %}">
+                            {{ obyekt.qoldiq|floatformat:0|intcomma }} so‘m
+                        </span>
+                    </div>
+                </div>
+
+                <div class="mt-4 pt-3 border-t border-slate-800 flex items-center gap-2 text-xs">
+                    <a href="{% url 'obyekt_detail' obyekt.id %}" class="flex-1 text-center py-2 rounded-lg bg-slate-800 hover:bg-slate-700 font-medium">Batafsil</a>
+                    <a href="{% url 'excel_export_obyekt' obyekt.id %}" class="px-3 py-2 rounded-lg bg-teal-800/60 hover:bg-teal-700 text-teal-200">📥 Excel</a>
+                    <form method="POST" action="{% url 'obyekt_holat_ozgartir' obyekt.id %}">
+                        {% csrf_token %}
+                        <button type="submit" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300">
+                            {% if obyekt.faolmi %}Tugatish{% else %}Ochish{% endif %}
+                        </button>
+                    </form>
+                </div>
+            </div>
+            {% empty %}
+            <div class="col-span-full bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center text-slate-400 text-sm">
+                Bu bo‘limda obyekt topilmadi.
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+
+    <!-- OBYEKTLAR BO‘YICHA GURUHLANGAN XARAJATLAR -->
+    <section class="space-y-4">
+        <h2 class="text-base md:text-lg font-semibold">Obyektlar bo‘yicha xarajatlar</h2>
+        {% for obyekt in obyektlar %}
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+            <div class="bg-slate-800/70 px-4 py-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-700">
+                <div>
+                    <a href="{% url 'obyekt_detail' obyekt.id %}" class="font-bold text-sm md:text-base text-indigo-400 hover:underline">{{ obyekt.nomi }}</a>
+                    <span class="text-xs text-slate-400 ml-2">({{ obyekt.firma.nomi }})</span>
+                </div>
+                <div class="text-xs md:text-sm font-semibold text-rose-400">
+                    Jami: {{ obyekt.jami_xarajat|floatformat:0|intcomma }} so‘m
+                </div>
+            </div>
+
+            <div class="divide-y divide-slate-800">
+                {% for x in obyekt.xarajatlar.all|slice:":5" %}
+                <div class="px-4 py-2.5 flex items-center justify-between gap-3 text-xs md:text-sm hover:bg-slate-800/30">
+                    <div class="min-w-0">
+                        <span class="text-slate-500 mr-2">{{ x.sana|date:"d.m" }}</span>
+                        <span class="font-medium">{{ x.mahsulot_nomi }}</span>
+                        <span class="text-slate-400 ml-1">({{ x.miqdor|floatformat:-2 }} {{ x.birlik }})</span>
+                    </div>
+                    <div class="shrink-0 font-semibold text-rose-400">{{ x.jami_uzs|floatformat:0|intcomma }} so‘m</div>
+                </div>
+                {% empty %}
+                <div class="px-4 py-4 text-xs text-slate-500">Hali xarajat kiritilmagan</div>
+                {% endfor %}
+            </div>
+
+            {% if obyekt.xarajatlar.count > 5 %}
+            <div class="px-4 py-2 bg-slate-900/50 border-t border-slate-800 text-right">
+                <a href="{% url 'obyekt_detail' obyekt.id %}" class="text-xs text-indigo-400 hover:underline">
+                    Barcha {{ obyekt.xarajatlar.count }} ta xarajatni ko‘rish →
+                </a>
+            </div>
+            {% endif %}
+        </div>
+        {% endfor %}
+    </section>
+</main>
+
+<!-- MOBIL PASTKI MENYU -->
+<nav class="md:hidden fixed bottom-0 inset-x-0 bg-slate-900/95 backdrop-blur border-t border-slate-800 z-30 px-2 py-2">
+    <div class="grid grid-cols-3 gap-2 text-xs font-semibold">
+        <button onclick="openModal('obyektModal')" class="py-2.5 rounded-xl bg-slate-800 text-slate-200 active:scale-95 transition">🏗 + Obyekt</button>
+        <button onclick="openModal('xarajatModal')" class="py-2.5 rounded-xl bg-indigo-600 text-white active:scale-95 transition">➖ Xarajat</button>
+        <button onclick="openModal('avansModal')" class="py-2.5 rounded-xl bg-emerald-600 text-white active:scale-95 transition">➕ Avans</button>
+    </div>
+</nav>
+
+<!-- TAYYOR MAHSULOT NOMLARI (AUTOCOMPLETE) -->
+<datalist id="mahsulotTakliflar">
+    {% for nom in mahsulot_takliflari %}
+    <option value="{{ nom }}">
+    {% endfor %}
+</datalist>
+
+<!-- OBYEKT QO‘SHISH MODALI -->
+<div id="obyektModal" class="hidden fixed inset-0 bg-black/75 z-50 flex items-end md:items-center justify-center md:p-4">
+    <div class="bg-slate-900 border-t md:border border-slate-700 rounded-t-3xl md:rounded-2xl w-full max-w-md p-5 md:p-6">
+        <div class="w-10 h-1 bg-slate-700 rounded-full mx-auto mb-3 md:hidden"></div>
+        <div class="flex justify-between items-center mb-4">
+            <h3 class="text-lg font-bold">Yangi obyekt qo‘shish</h3>
+            <button onclick="closeModal('obyektModal')" class="text-slate-400 hover:text-white text-2xl leading-none">×</button>
+        </div>
+        <form method="POST" action="{% url 'obyekt_qoshish' %}" class="space-y-3">
+            {% csrf_token %}
+            <div>
+                <label class="text-xs text-slate-400">Mavjud firmani tanlang</label>
+                <select name="firma" class="w-full mt-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-sm">
+                    {% for f in firmalar %}<option value="{{ f.id }}">{{ f.nomi }}</option>{% endfor %}
+                </select>
+            </div>
+            <div>
+                <label class="text-xs text-slate-400">Yoki yangi firma nomi (ixtiyoriy)</label>
+                <input type="text" name="yangi_firma" placeholder="Masalan: Akfa Stroy" class="w-full mt-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-sm">
+            </div>
+            <div>
+                <label class="text-xs text-slate-400">Obyekt nomi</label>
+                <input type="text" name="nomi" required placeholder="Masalan: Chilonzor 5-kvartal" class="w-full mt-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-sm">
+            </div>
+            <button type="submit" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 font-semibold text-sm">Obyektni yaratish</button>
+        </form>
+    </div>
+</div>
+
+<!-- XARAJAT QO‘SHISH MODALI (KO‘P QATORLI — BITTA CHEK) -->
+<div id="xarajatModal" class="hidden fixed inset-0 bg-black/75 z-50 flex items-end md:items-center justify-center md:p-4">
+    <div class="bg-slate-900 border-t md:border border-slate-700 rounded-t-3xl md:rounded-2xl w-full max-w-2xl p-5 md:p-6 max-h-[92vh] flex flex-col">
+        <div class="w-10 h-1 bg-slate-700 rounded-full mx-auto mb-3 md:hidden"></div>
+        <div class="flex justify-between items-center mb-4">
+            <h3 class="text-lg font-bold">Xarajatlar qo‘shish (Bitta chek)</h3>
+            <button onclick="closeModal('xarajatModal')" class="text-slate-400 hover:text-white text-2xl leading-none">×</button>
+        </div>
+
+        <form method="POST" action="{% url 'xarajat_qoshish' %}" class="flex flex-col flex-1 overflow-hidden">
+            {% csrf_token %}
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
+                <div>
+                    <label class="text-xs text-slate-400">Obyekt</label>
+                    <select name="obyekt" required class="w-full mt-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm">
+                        {% for o in barcha_faol_obyektlar %}<option value="{{ o.id }}">{{ o.nomi }} ({{ o.firma.nomi }})</option>{% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label class="text-xs text-slate-400">Sana</label>
+                    <input type="date" name="sana" value="{{ bugun }}" class="w-full mt-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm">
+                </div>
+            </div>
+
+            <div id="xarajatQatorlar" class="space-y-3 overflow-y-auto pr-1 flex-1">
+                <div class="xarajat-qator bg-slate-800/60 border border-slate-700/80 rounded-xl p-3 space-y-2">
+                    <div class="flex items-center gap-2">
+                        <input type="text" name="mahsulot_nomi[]" list="mahsulotTakliflar" required placeholder="Mahsulot yoki xizmat nomi..." class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm">
+                        <select name="kategoriya[]" class="w-32 md:w-36 bg-slate-900 border border-slate-700 rounded-lg px-2 py-2 text-xs md:text-sm">
+                            <option value="">Kategoriya</option>
+                            {% for k in kategoriyalar %}<option value="{{ k.id }}">{{ k.nomi }}</option>{% endfor %}
+                        </select>
+                        <button type="button" onclick="qatorOchirish(this)" class="text-slate-400 hover:text-rose-400 px-1.5 text-lg" title="Qatorni o‘chirish">×</button>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2">
+                        <input type="number" step="0.01" name="miqdor[]" value="1" required oninput="jamiHisobla()" placeholder="Miqdor" class="qator-miqdor bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-sm">
+                        <select name="birlik[]" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm">
+                            {% for val, label in birliklar %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
+                        </select>
+                        <input type="number" step="0.01" name="dona_narxi[]" required oninput="jamiHisobla()" placeholder="Narxi (so‘m)" class="qator-narx bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-sm">
+                    </div>
+                </div>
+            </div>
+
+            <div class="mt-3 pt-3 border-t border-slate-800 flex items-center justify-between gap-2">
+                <button type="button" onclick="qatorQoshish()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-indigo-400 text-xs md:text-sm font-semibold">
+                    + Yana qator qo‘shish
+                </button>
+                <div class="text-right">
+                    <p class="text-[11px] text-slate-400">Chek jami:</p>
+                    <p id="chekJami" class="text-base md:text-lg font-bold text-rose-400">0 so‘m</p>
+                </div>
+            </div>
+
+            <button type="submit" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 font-semibold text-sm mt-3">
+                Barchasini saqlash
+            </button>
+        </form>
+    </div>
+</div>
+
+<!-- AVANS QO‘SHISH MODALI -->
+<div id="avansModal" class="hidden fixed inset-0 bg-black/75 z-50 flex items-end md:items-center justify-center md:p-4">
+    <div class="bg-slate-900 border-t md:border border-slate-700 rounded-t-3xl md:rounded-2xl w-full max-w-md p-5 md:p-6">
+        <div class="w-10 h-1 bg-slate-700 rounded-full mx-auto mb-3 md:hidden"></div>
+        <div class="flex justify-between items-center mb-4">
+            <h3 class="text-lg font-bold">Avans (Kirim) qo‘shish</h3>
+            <button onclick="closeModal('avansModal')" class="text-slate-400 hover:text-white text-2xl leading-none">×</button>
+        </div>
+        <form method="POST" action="{% url 'avans_qoshish' %}" class="space-y-3">
+            {% csrf_token %}
+            <div>
+                <label class="text-xs text-slate-400">Obyekt</label>
+                <select name="obyekt" required class="w-full mt-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-sm">
+                    {% for o in barcha_faol_obyektlar %}<option value="{{ o.id }}">{{ o.nomi }} ({{ o.firma.nomi }})</option>{% endfor %}
+                </select>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="text-xs text-slate-400">Summa</label>
+                    <input type="number" step="0.01" name="summa" required placeholder="4000" class="w-full mt-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-sm">
+                </div>
+                <div>
+                    <label class="text-xs text-slate-400">Valyuta</label>
+                    <select name="valyuta" id="valyutaSelect" onchange="toggleKurs()" class="w-full mt-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-sm">
+                        <option value="UZS">So‘m (UZS)</option>
+                        <option value="USD">Dollar ($)</option>
+                    </select>
+                </div>
+            </div>
+            <div id="kursBox" class="hidden">
+                <label class="text-xs text-slate-400">Dollar kursi (1$ so‘mda)</label>
+                <input type="number" step="0.01" name="kurs" value="12800" class="w-full mt-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-sm">
+            </div>
+            <div>
+                <label class="text-xs text-slate-400">Sana</label>
+                <input type="date" name="sana" value="{{ bugun }}" class="w-full mt-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-sm">
+            </div>
+            <div>
+                <label class="text-xs text-slate-400">Izoh</label>
+                <input type="text" name="izoh" placeholder="Masalan: Usta haqi uchun..." class="w-full mt-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-sm">
+            </div>
+            <button type="submit" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-semibold text-sm">Avansni saqlash</button>
+        </form>
+    </div>
+</div>
+
+<script>
+    function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
+    function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+
+    function toggleKurs() {
+        const val = document.getElementById('valyutaSelect').value;
+        document.getElementById('kursBox').classList.toggle('hidden', val !== 'USD');
+    }
+
+    function qatorQoshish() {
+        const container = document.getElementById('xarajatQatorlar');
+        const birinchi = container.querySelector('.xarajat-qator');
+        const yangi = birinchi.cloneNode(true);
+        yangi.querySelector('input[name="mahsulot_nomi[]"]').value = '';
+        yangi.querySelector('input[name="miqdor[]"]').value = '1';
+        yangi.querySelector('input[name="dona_narxi[]"]').value = '';
+        container.appendChild(yangi);
+        yangi.querySelector('input[name="mahsulot_nomi[]"]').focus();
+    }
+
+    function qatorOchirish(btn) {
+        const container = document.getElementById('xarajatQatorlar');
+        if (container.querySelectorAll('.xarajat-qator').length > 1) {
+            btn.closest('.xarajat-qator').remove();
+            jamiHisobla();
+        }
+    }
+
+    function jamiHisobla() {
+        let jami = 0;
+        document.querySelectorAll('.xarajat-qator').forEach(q => {
+            const m = parseFloat(q.querySelector('.qator-miqdor').value) || 0;
+            const n = parseFloat(q.querySelector('.qator-narx').value) || 0;
+            jami += m * n;
+        });
+        document.getElementById('chekJami').textContent = Math.round(jami).toLocaleString('ru-RU') + ' so‘m';
+    }
+</script>
+</body>
+</html>
