@@ -25,12 +25,13 @@
 </header>
 
 <main class="max-w-5xl mx-auto px-4 py-5 space-y-6">
-    <div>
-        <span class="text-xs px-2.5 py-1 rounded-full bg-slate-800 text-slate-300">Firma: {{ obyekt.firma.nomi }}</span>
-        <h1 class="text-2xl font-bold mt-2">{{ obyekt.nomi }}</h1>
+    <div class="flex items-center justify-between gap-2">
+        <h1 class="text-2xl font-bold">{{ obyekt.nomi }}</h1>
+        <span class="text-xs px-2.5 py-1 rounded-full {% if obyekt.faolmi %}bg-emerald-500/15 text-emerald-400{% else %}bg-slate-700 text-slate-400{% endif %}">
+            {% if obyekt.faolmi %}Faol{% else %}Tugagan{% endif %}
+        </span>
     </div>
 
-    <!-- Balans va Foyda/Qoldiq -->
     <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
             <p class="text-xs text-slate-400">Olingan Avans</p>
@@ -48,7 +49,6 @@
         </div>
     </div>
 
-    <!-- Avanslar tarixi -->
     <section>
         <h2 class="text-base font-semibold mb-2">Avanslar tarixi ({{ avanslar.count }})</h2>
         <div class="bg-slate-900 border border-slate-800 rounded-2xl divide-y divide-slate-800">
@@ -66,7 +66,6 @@
         </div>
     </section>
 
-    <!-- Xarajatlar tarixi -->
     <section>
         <h2 class="text-base font-semibold mb-2">Barcha xarajatlar ({{ xarajatlar.count }})</h2>
         <div class="bg-slate-900 border border-slate-800 rounded-2xl divide-y divide-slate-800">

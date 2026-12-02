@@ -6,15 +6,13 @@ from django.utils import timezone
 import openpyxl
 from openpyxl.styles import Alignment, Font, PatternFill
 
-from .models import Avans, Firma, Kategoriya, Obyekt, Xarajat
+from .models import Avans, Kategoriya, Obyekt, Xarajat
 
 
 def dashboard(request):
-    firma_id = request.GET.get("firma")
     holat = request.GET.get("holat", "faol")  # faol | tugagan | barchasi
 
-    firmalar = Firma.objects.all()
-    obyektlar = Obyekt.objects.select_related("firma").prefetch_related(
+    obyektlar = Obyekt.objects.prefetch_related(
         Prefetch("xarajatlar", queryset=Xarajat.objects.select_related("kategoriya").order_by("-sana", "-id"))
     )
 
@@ -22,9 +20,6 @@ def dashboard(request):
         obyektlar = obyektlar.filter(faolmi=True)
     elif holat == "tugagan":
         obyektlar = obyektlar.filter(faolmi=False)
-
-    if firma_id and firma_id.isdigit():
-        obyektlar = obyektlar.filter(firma_id=int(firma_id))
 
     avans_qs = Avans.objects.filter(obyekt__in=obyektlar)
     xarajat_qs = Xarajat.objects.filter(obyekt__in=obyektlar)
@@ -34,24 +29,22 @@ def dashboard(request):
     umumiy_qoldiq = umumiy_avans - umumiy_xarajat
 
     context = {
-        "firmalar": firmalar,
-        "tanlangan_firma": int(firma_id) if firma_id and firma_id.isdigit() else None,
         "holat": holat,
         "obyektlar": obyektlar,
-        "barcha_faol_obyektlar": Obyekt.objects.select_related("firma").filter(faolmi=True),
+        "barcha_faol_obyektlar": Obyekt.objects.filter(faolmi=True),
         "kategoriyalar": Kategoriya.objects.all(),
+        "mahsulot_takliflari": Xarajat.objects.values_list("mahsulot_nomi", flat=True).distinct(),
         "umumiy_avans": umumiy_avans,
         "umumiy_xarajat": umumiy_xarajat,
         "umumiy_qoldiq": umumiy_qoldiq,
         "birliklar": Xarajat.BIRLIK_TANLOVI,
         "bugun": timezone.localdate().isoformat(),
-        "mahsulot_takliflari": Xarajat.objects.values_list("mahsulot_nomi", flat=True).distinct(),
     }
     return render(request, "moliya/dashboard.html", context)
 
 
 def obyekt_detail(request, pk):
-    obyekt = get_object_or_404(Obyekt.objects.select_related("firma"), pk=pk)
+    obyekt = get_object_or_404(Obyekt, pk=pk)
     xarajatlar = obyekt.xarajatlar.select_related("kategoriya").order_by("-sana", "-id")
     avanslar = obyekt.avanslar.order_by("-sana", "-id")
 
@@ -68,17 +61,9 @@ def obyekt_detail(request, pk):
 
 def obyekt_qoshish(request):
     if request.method == "POST":
-        yangi_firma = request.POST.get("yangi_firma", "").strip()
-        firma_id = request.POST.get("firma")
         obyekt_nomi = request.POST.get("nomi", "").strip()
-
-        if yangi_firma:
-            firma, _ = Firma.objects.get_or_create(nomi=yangi_firma)
-        else:
-            firma = get_object_or_404(Firma, id=firma_id)
-
         if obyekt_nomi:
-            Obyekt.objects.create(firma=firma, nomi=obyekt_nomi, faolmi=True)
+            Obyekt.objects.create(nomi=obyekt_nomi, faolmi=True)
     return redirect("dashboard")
 
 
@@ -155,11 +140,11 @@ def excel_export(request, pk=None):
     ws = wb.active
 
     if pk:
-        obyektlar = [get_object_or_404(Obyekt.objects.select_related("firma"), pk=pk)]
+        obyektlar = [get_object_or_404(Obyekt, pk=pk)]
         fayl_nomi = f"{obyektlar[0].nomi}_hisobot.xlsx"
         ws.title = "Hisobot"
     else:
-        obyektlar = Obyekt.objects.select_related("firma").all()
+        obyektlar = Obyekt.objects.all()
         fayl_nomi = "barcha_obyektlar_hisobot.xlsx"
         ws.title = "Umumiy hisobot"
 
@@ -177,8 +162,13 @@ def excel_export(request, pk=None):
         cell.alignment = Alignment(horizontal="center")
 
     qator = 2
+    jami_xarajat = Decimal("0")
+
     for ob in obyektlar:
         for x in ob.xarajatlar.select_related("kategoriya").order_by("sana", "id"):
+            qator_jami = x.miqdor * x.dona_narxi
+            jami_xarajat += qator_jami
+
             ws.append([
                 x.sana.strftime("%d.%m.%Y"),
                 ob.nomi,
@@ -187,31 +177,30 @@ def excel_export(request, pk=None):
                 float(x.miqdor),
                 x.birlik,
                 float(x.dona_narxi),
-                f"=E{qator}*G{qator}",
+                float(qator_jami),
             ])
             ws.cell(row=qator, column=7).number_format = num_fmt
             ws.cell(row=qator, column=8).number_format = num_fmt
             qator += 1
 
-    oxirgi_data = qator - 1
-    if oxirgi_data >= 2:
-        ws.append(["", "", "", "JAMI XARAJAT:", "", "", "", f"=SUM(H2:H{oxirgi_data})"])
-        ws.cell(row=qator, column=4).font = bold_font
-        ws.cell(row=qator, column=8).font = bold_font
-        ws.cell(row=qator, column=8).number_format = num_fmt
+    jami_avans = sum((ob.jami_avans for ob in obyektlar), Decimal("0"))
+    qoldiq = jami_avans - jami_xarajat
 
-        jami_avans = sum((ob.jami_avans for ob in obyektlar), Decimal("0"))
-        ws.append(["", "", "", "JAMI AVANS:", "", "", "", float(jami_avans)])
-        ws.cell(row=qator + 1, column=4).font = bold_font
-        ws.cell(row=qator + 1, column=8).font = bold_font
-        ws.cell(row=qator + 1, column=8).number_format = num_fmt
+    ws.append(["", "", "", "JAMI XARAJAT:", "", "", "", float(jami_xarajat)])
+    ws.cell(row=qator, column=4).font = bold_font
+    ws.cell(row=qator, column=8).font = bold_font
+    ws.cell(row=qator, column=8).number_format = num_fmt
 
-        ws.append(["", "", "", "QOLDIQ (BALANS):", "", "", "", f"=H{qator + 1}-H{qator}"])
-        ws.cell(row=qator + 2, column=4).font = bold_font
-        ws.cell(row=qator + 2, column=8).font = bold_font
-        ws.cell(row=qator + 2, column=8).number_format = num_fmt
+    ws.append(["", "", "", "JAMI AVANS:", "", "", "", float(jami_avans)])
+    ws.cell(row=qator + 1, column=4).font = bold_font
+    ws.cell(row=qator + 1, column=8).font = bold_font
+    ws.cell(row=qator + 1, column=8).number_format = num_fmt
 
-    # Ustun kengliklari
+    ws.append(["", "", "", "QOLDIQ (BALANS):", "", "", "", float(qoldiq)])
+    ws.cell(row=qator + 2, column=4).font = bold_font
+    ws.cell(row=qator + 2, column=8).font = bold_font
+    ws.cell(row=qator + 2, column=8).number_format = num_fmt
+
     kengliklar = [12, 22, 18, 32, 10, 10, 15, 18]
     for i, w in enumerate(kengliklar, start=1):
         ws.column_dimensions[openpyxl.utils.get_column_letter(i)].width = w
