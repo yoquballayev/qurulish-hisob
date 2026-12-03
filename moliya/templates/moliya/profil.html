@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Profil — Qurilish Hisob</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-zinc-950 text-zinc-100 min-h-screen pb-24">
+
+<header class="bg-zinc-950/95 border-b border-zinc-800 px-4 py-3.5">
+    <div class="max-w-2xl mx-auto font-bold text-base">Profil</div>
+</header>
+
+<main class="max-w-2xl mx-auto px-4 py-5 space-y-4">
+    {% if messages %}
+    {% for m in messages %}
+    <div class="text-xs px-3.5 py-2.5 rounded-xl border {% if m.tags == 'error' %}bg-rose-500/10 border-rose-500/30 text-rose-300{% else %}bg-emerald-500/10 border-emerald-500/30 text-emerald-300{% endif %}">{{ m }}</div>
+    {% endfor %}
+    {% endif %}
+
+    <div class="bg-zinc-900 rounded-2xl p-5 flex items-center gap-4 border border-zinc-800">
+        <div class="w-14 h-14 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center font-black text-xl">
+            {{ request.user.first_name|default:request.user.username|slice:":1"|upper }}
+        </div>
+        <div>
+            <h2 class="text-lg font-bold">{{ request.user.first_name|default:"Foydalanuvchi" }}</h2>
+            <p class="text-sm text-amber-400">+{{ request.user.username }}</p>
+        </div>
+    </div>
+
+    <form method="POST" class="bg-zinc-900 rounded-2xl p-4 border border-zinc-800 space-y-3">
+        {% csrf_token %}
+        <input type="hidden" name="amal" value="ism">
+        <p class="text-xs font-semibold text-zinc-400">Ismni tahrirlash</p>
+        <div class="flex gap-2">
+            <input type="text" name="ism" value="{{ request.user.first_name }}" required class="flex-1 bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm">
+            <button type="submit" class="px-4 py-2 rounded-xl bg-amber-500 text-zinc-950 text-xs font-bold">Saqlash</button>
+        </div>
+    </form>
+
+    <form method="POST" class="bg-zinc-900 rounded-2xl p-4 border border-zinc-800 space-y-3">
+        {% csrf_token %}
+        <input type="hidden" name="amal" value="parol">
+        <p class="text-xs font-semibold text-zinc-400">Parolni o‘zgartirish</p>
+        <input type="password" name="eski_parol" required placeholder="Eski parol" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm">
+        <input type="password" name="yangi_parol" required minlength="6" placeholder="Yangi parol (kamida 6 belgi)" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm">
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-amber-400 text-xs font-semibold">Parolni yangilash</button>
+    </form>
+
+    <a href="{% url 'chiqish' %}" class="block w-full text-center py-3 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-400 font-semibold text-sm">
+        Akkauntdan chiqish
+    </a>
+</main>
+
+<nav class="fixed bottom-0 inset-x-0 bg-zinc-950/95 backdrop-blur-md border-t border-zinc-800 z-30">
+    <div class="max-w-2xl mx-auto grid grid-cols-3 text-center text-[11px] font-medium py-2">
+        <a href="{% url 'dashboard' %}" class="flex flex-col items-center gap-0.5 text-zinc-500">
+            <span class="text-base">🏗</span><span>Obyektlar</span>
+        </a>
+        <a href="{% url 'sozlamalar' %}" class="flex flex-col items-center gap-0.5 text-zinc-500">
+            <span class="text-base">⚙️</span><span>Sozlamalar</span>
+        </a>
+        <a href="{% url 'profil' %}" class="flex flex-col items-center gap-0.5 text-amber-400">
+            <span class="text-base">👤</span><span>Profil</span>
+            <span class="w-4 h-0.5 rounded-full bg-amber-400 mt-0.5"></span>
+        </a>
+    </div>
+</nav>
+</body>
+</html>

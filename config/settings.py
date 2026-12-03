@@ -121,3 +121,6 @@ MAILERS = {
         'BACKEND': 'django.core.mail.backends.console.EmailBackend',
     },
 }
+
+LOGIN_URL = "kirish"
+LOGIN_REDIRECT_URL = "dashboard"

@@ -1,4 +1,7 @@
+from datetime import timedelta
 from decimal import Decimal
+import secrets
+
 from django.conf import settings
 from django.db import models
 from django.db.models import Sum
@@ -6,18 +9,35 @@ from django.utils import timezone
 
 
 class Kategoriya(models.Model):
-    nomi = models.CharField(max_length=150, unique=True, verbose_name="Kategoriya nomi")
+    ega = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="kategoriyalar",
+        null=True,
+        blank=True,
+        verbose_name="Egasi",
+    )
+    nomi = models.CharField(max_length=150, verbose_name="Kategoriya nomi")
 
     class Meta:
         verbose_name = "Kategoriya"
         verbose_name_plural = "Kategoriyalar"
         ordering = ["nomi"]
+        unique_together = ("ega", "nomi")
 
     def __str__(self):
         return self.nomi
 
 
 class Obyekt(models.Model):
+    ega = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="obyektlar",
+        null=True,
+        blank=True,
+        verbose_name="Egasi",
+    )
     nomi = models.CharField(max_length=255, verbose_name="Obyekt nomi")
     faolmi = models.BooleanField(default=True, verbose_name="Faolmi")
     yaratilgan_sana = models.DateTimeField(auto_now_add=True, verbose_name="Qo‘shilgan sana")
@@ -41,6 +61,109 @@ class Obyekt(models.Model):
     @property
     def qoldiq(self):
         return self.jami_avans - self.jami_xarajat
+
+
+class ObyektAzosi(models.Model):
+    ROL_TANLOVI = (
+        ("egasi", "Egasi (Prorab)"),
+        ("usta", "Usta / Ishchi"),
+        ("klient", "Klient (Buyurtmachi)"),
+    )
+
+    obyekt = models.ForeignKey(
+        Obyekt, on_delete=models.CASCADE, related_name="azolar", verbose_name="Obyekt"
+    )
+    foydalanuvchi = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="obyekt_azoliklari",
+        verbose_name="Foydalanuvchi",
+    )
+    rol = models.CharField(max_length=20, choices=ROL_TANLOVI, default="klient", verbose_name="Rol")
+
+    # Ruxsat bayroqchalari
+    xarajat_korish = models.BooleanField(default=True, verbose_name="Xarajatlarni ko‘rish")
+    avans_korish = models.BooleanField(default=True, verbose_name="Avans va qoldiqni ko‘rish")
+    xarajat_qoshish = models.BooleanField(default=False, verbose_name="Xarajat qo‘shish")
+    avans_qoshish = models.BooleanField(default=False, verbose_name="Avans qo‘shish")
+    tahrirlash = models.BooleanField(default=False, verbose_name="Tahrirlash / O‘chirish")
+    excel_yuklash = models.BooleanField(default=True, verbose_name="Excel yuklab olish")
+
+    qoshilgan_sana = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Obyekt a’zosi"
+        verbose_name_plural = "Obyekt a’zolari"
+        unique_together = ("obyekt", "foydalanuvchi")
+
+    def __str__(self):
+        return f"{self.foydalanuvchi} — {self.obyekt.nomi} ({self.get_rol_display()})"
+
+    @classmethod
+    def standart_ruxsatlar(cls, rol):
+        if rol == "egasi":
+            return {
+                "xarajat_korish": True,
+                "avans_korish": True,
+                "xarajat_qoshish": True,
+                "avans_qoshish": True,
+                "tahrirlash": True,
+                "excel_yuklash": True,
+            }
+        if rol == "usta":
+            return {
+                "xarajat_korish": True,
+                "avans_korish": False,
+                "xarajat_qoshish": True,
+                "avans_qoshish": False,
+                "tahrirlash": False,
+                "excel_yuklash": False,
+            }
+        # klient
+        return {
+            "xarajat_korish": True,
+            "avans_korish": True,
+            "xarajat_qoshish": False,
+            "avans_qoshish": False,
+            "tahrirlash": False,
+            "excel_yuklash": True,
+        }
+
+
+def yangi_token():
+    return secrets.token_urlsafe(24)
+
+
+def ertaga_vaqt():
+    return timezone.now() + timedelta(hours=24)
+
+
+class TaklifHavolasi(models.Model):
+    obyekt = models.ForeignKey(
+        Obyekt, on_delete=models.CASCADE, related_name="takliflar", verbose_name="Obyekt"
+    )
+    yaratgan = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, verbose_name="Yaratgan"
+    )
+    token = models.CharField(max_length=64, unique=True, default=yangi_token, editable=False)
+    rol = models.CharField(
+        max_length=20, choices=ObyektAzosi.ROL_TANLOVI, default="klient", verbose_name="Beriladigan rol"
+    )
+    ishlatilgan = models.BooleanField(default=False, verbose_name="Ishlatilganmi")
+    tugash_vaqti = models.DateTimeField(default=ertaga_vaqt, verbose_name="Amal qilish muddati")
+    yaratilgan_sana = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Taklif havolasi"
+        verbose_name_plural = "Taklif havolalari"
+        ordering = ["-yaratilgan_sana"]
+
+    @property
+    def yaroqlimi(self):
+        return (not self.ishlatilgan) and (timezone.now() < self.tugash_vaqti)
+
+    def __str__(self):
+        return f"{self.obyekt.nomi} ({self.get_rol_display()})"
 
 
 class Avans(models.Model):
@@ -147,3 +270,19 @@ class Xarajat(models.Model):
 
     def __str__(self):
         return f"{self.mahsulot_nomi} ({self.obyekt.nomi})"
+
+
+class TelegramOTP(models.Model):
+    telefon = models.CharField(max_length=20, verbose_name="Telefon raqam")
+    telegram_id = models.BigIntegerField(verbose_name="Telegram ID")
+    kod = models.CharField(max_length=6, verbose_name="Tasdiqlash kodi")
+    ishlatilgan = models.BooleanField(default=False, verbose_name="Ishlatilganmi")
+    yaratilgan_sana = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Telegram OTP"
+        verbose_name_plural = "Telegram OTP kodlar"
+        ordering = ["-yaratilgan_sana"]
+
+    def __str__(self):
+        return f"{self.telefon} — {self.kod}"

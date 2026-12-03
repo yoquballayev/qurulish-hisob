@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sozlamalar — Qurilish Hisob</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-zinc-950 text-zinc-100 min-h-screen pb-24">
+
+<header class="bg-zinc-950/95 border-b border-zinc-800 px-4 py-3.5">
+    <div class="max-w-2xl mx-auto font-bold text-base">Sozlamalar</div>
+</header>
+
+<main class="max-w-2xl mx-auto px-4 py-5 space-y-4">
+    {% if messages %}
+    {% for m in messages %}
+    <div class="text-xs px-3.5 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300">{{ m }}</div>
+    {% endfor %}
+    {% endif %}
+
+    <div class="bg-zinc-900 rounded-2xl p-4 border border-zinc-800 space-y-3">
+        <p class="text-xs font-semibold text-amber-400">Xarajat kategoriyalari</p>
+        <form method="POST" class="flex gap-2">
+            {% csrf_token %}
+            <input type="text" name="nomi" required placeholder="Masalan: Santexnika, Usta haqi..." class="flex-1 bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm">
+            <button type="submit" class="px-4 py-2 rounded-xl bg-amber-500 text-zinc-950 text-xs font-bold">Qo‘shish</button>
+        </form>
+
+        <div class="divide-y divide-zinc-800">
+            {% for k in kategoriyalar %}
+            <div class="py-2.5 flex items-center justify-between text-sm">
+                <span>{{ k.nomi }}</span>
+                <form method="POST" action="{% url 'kategoriya_ochirish' k.id %}">
+                    {% csrf_token %}
+                    <button type="submit" class="text-xs text-rose-400">O‘chirish</button>
+                </form>
+            </div>
+            {% empty %}
+            <p class="text-xs text-zinc-500 py-2">Hali shaxsiy kategoriya yo‘q</p>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div class="bg-zinc-900 rounded-2xl divide-y divide-zinc-800 border border-zinc-800 text-sm">
+        <a href="{% url 'excel_export_all' %}" class="flex items-center justify-between px-4 py-3.5 hover:bg-zinc-800/60 rounded-t-2xl">
+            <span>📥 Barcha obyektlarni Excelga yuklash</span>
+            <span class="text-zinc-500">→</span>
+        </a>
+        {% if request.user.is_staff %}
+        <a href="/admin/" class="flex items-center justify-between px-4 py-3.5 hover:bg-zinc-800/60 rounded-b-2xl">
+            <span>🛠 Django Admin panel</span>
+            <span class="text-zinc-500">→</span>
+        </a>
+        {% endif %}
+    </div>
+</main>
+
+<nav class="fixed bottom-0 inset-x-0 bg-zinc-950/95 backdrop-blur-md border-t border-zinc-800 z-30">
+    <div class="max-w-2xl mx-auto grid grid-cols-3 text-center text-[11px] font-medium py-2">
+        <a href="{% url 'dashboard' %}" class="flex flex-col items-center gap-0.5 text-zinc-500">
+            <span class="text-base">🏗</span><span>Obyektlar</span>
+        </a>
+        <a href="{% url 'sozlamalar' %}" class="flex flex-col items-center gap-0.5 text-amber-400">
+            <span class="text-base">⚙️</span><span>Sozlamalar</span>
+            <span class="w-4 h-0.5 rounded-full bg-amber-400 mt-0.5"></span>
+        </a>
+        <a href="{% url 'profil' %}" class="flex flex-col items-center gap-0.5 text-zinc-500">
+            <span class="text-base">👤</span><span>Profil</span>
+        </a>
+    </div>
+</nav>
+</body>
+</html>
