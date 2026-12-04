@@ -286,3 +286,27 @@ class TelegramOTP(models.Model):
 
     def __str__(self):
         return f"{self.telefon} — {self.kod}"
+
+
+class AmalLogi(models.Model):
+    obyekt = models.ForeignKey(
+        Obyekt, on_delete=models.CASCADE, related_name="loglar", verbose_name="Obyekt"
+    )
+    foydalanuvchi = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        verbose_name="Bajaruvchi",
+    )
+    amal_turi = models.CharField(max_length=30, verbose_name="Amal")
+    tavsilot = models.TextField(verbose_name="Tavsilot")
+    yaratilgan_sana = models.DateTimeField(auto_now_add=True, verbose_name="Vaqt")
+
+    class Meta:
+        verbose_name = "Amal logi"
+        verbose_name_plural = "Amal loglari"
+        ordering = ["-yaratilgan_sana", "-id"]
+
+    def __str__(self):
+        return f"{self.obyekt.nomi} — {self.amal_turi}"

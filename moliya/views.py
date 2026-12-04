@@ -1,39 +1,51 @@
 from decimal import Decimal
-import re
+import secrets
+from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.db.models import Prefetch, Q, Sum
+from django.db import IntegrityError
+from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 import openpyxl
 from openpyxl.styles import Alignment, Font, PatternFill
 
-from .models import Avans, Kategoriya, Obyekt, ObyektAzosi, TaklifHavolasi, Xarajat
+from .models import AmalLogi, Avans, Kategoriya, Obyekt, ObyektAzosi, TaklifHavolasi, Xarajat
 
 User = get_user_model()
 
 
-def telefon_tozalash(raqam: str) -> str:
-    """'+998 90 123-45-67' -> '998901234567'"""
-    return re.sub(r"\D", "", raqam or "")
+# ==================== YORDAMCHI FUNKSIYALAR ====================
+
+def telefon_tozalash(telefon):
+    raqamlar = "".join(ch for ch in (telefon or "") if ch.isdigit())
+    if not raqamlar:
+        return ""
+    if len(raqamlar) == 9:
+        raqamlar = "998" + raqamlar
+    return raqamlar
 
 
 def foydalanuvchi_obyektlari(user):
-    """Foydalanuvchi egasi bo‘lgan yoki a’zo qilingan barcha obyektlar"""
-    return Obyekt.objects.filter(
-        Q(ega=user) | Q(azolar__foydalanuvchi=user)
-    ).distinct()
+    if not user.is_authenticated:
+        return Obyekt.objects.none()
+    if user.is_superuser:
+        return Obyekt.objects.all().order_by("-yaratilgan_sana", "-id")
+    obyekt_ids = (
+        Obyekt.objects.filter(Q(ega=user) | Q(azolar__foydalanuvchi=user))
+        .values_list("id", flat=True)
+        .distinct()
+    )
+    return Obyekt.objects.filter(id__in=obyekt_ids).order_by("-yaratilgan_sana", "-id")
 
 
 def get_obyekt_va_ruxsat(user, obyekt_id):
-    """Obyektni va foydalanuvchining undagi ruxsatlarini qaytaradi (ruxsatsiz bo‘lsa 403)"""
     obyekt = get_object_or_404(Obyekt, pk=obyekt_id)
-
-    if obyekt.ega_id == user.id or user.is_superuser:
+    if user.is_superuser or obyekt.ega_id == user.id:
         return obyekt, {
             "egami": True,
             "rol": "egasi",
@@ -50,7 +62,7 @@ def get_obyekt_va_ruxsat(user, obyekt_id):
         raise PermissionDenied("Sizda bu obyektga kirish ruxsati yo‘q.")
 
     return obyekt, {
-        "egami": azo.rol == "egasi",
+        "egami": False,
         "rol": azo.rol,
         "xarajat_korish": azo.xarajat_korish,
         "avans_korish": azo.avans_korish,
@@ -61,41 +73,81 @@ def get_obyekt_va_ruxsat(user, obyekt_id):
     }
 
 
-# ==================== AUTH (KIRISH / RO‘YXATDAN O‘TISH) ====================
+def log_yoz(obyekt, user, amal_turi, tavsilot):
+    foydalanuvchi = user if getattr(user, "is_authenticated", False) else None
+    AmalLogi.objects.create(
+        obyekt=obyekt,
+        foydalanuvchi=foydalanuvchi,
+        amal_turi=amal_turi,
+        tavsilot=tavsilot,
+    )
 
-def kirish(request):
+
+def _taklif_token_qollash(request, token):
+    if not token:
+        return
+    taklif = TaklifHavolasi.objects.filter(token=token).select_related("obyekt").first()
+    if not taklif:
+        messages.error(request, "Taklif havolasi topilmadi.")
+        return
+    if not taklif.yaroqlimi:
+        messages.error(request, "Taklif havolasi eskirgan yoki allaqachon ishlatilgan.")
+        return
+
+    obyekt = taklif.obyekt
+    if obyekt.ega_id != request.user.id:
+        azo, yaratildi = ObyektAzosi.objects.get_or_create(
+            obyekt=obyekt,
+            foydalanuvchi=request.user,
+            defaults={"rol": taklif.rol},
+        )
+        if yaratildi:
+            azo.rol_standart_ruxsatlar()
+            azo.save()
+
+    taklif.ishlatilgan = True
+    taklif.ishlatgan_foydalanuvchi = request.user
+    taklif.save(update_fields=["ishlatilgan", "ishlatgan_foydalanuvchi"])
+    messages.success(request, f"«{obyekt.nomi}» obyektiga {taklif.get_rol_display()} sifatida qo‘shildingiz.")
+    return obyekt.id
+
+
+# ==================== AUTH (LOGIN / REGISTER / LOGOUT) ====================
+
+def kirish_view(request):
     if request.user.is_authenticated:
         return redirect("dashboard")
 
     next_url = request.GET.get("next") or request.POST.get("next") or ""
-
     if request.method == "POST":
         telefon = telefon_tozalash(request.POST.get("telefon"))
         parol = request.POST.get("parol", "")
-
         user = authenticate(request, username=telefon, password=parol)
         if user is not None:
             login(request, user)
-            return redirect(next_url or "dashboard")
+            if next_url and next_url.startswith("/"):
+                return redirect(next_url)
+            return redirect("dashboard")
         messages.error(request, "Telefon raqam yoki parol noto‘g‘ri.")
 
     return render(request, "moliya/login.html", {"next": next_url})
 
 
-def royxatdan_otish(request):
+def royxatdan_otish_view(request):
     if request.user.is_authenticated:
         return redirect("dashboard")
 
     next_url = request.GET.get("next") or request.POST.get("next") or ""
-
     if request.method == "POST":
         ism = request.POST.get("ism", "").strip()
         telefon = telefon_tozalash(request.POST.get("telefon"))
         parol = request.POST.get("parol", "")
         parol2 = request.POST.get("parol2", "")
 
-        if len(telefon) < 9:
-            messages.error(request, "Telefon raqamni to‘g‘ri kiriting (masalan: +998901234567).")
+        if not ism or not telefon or not parol:
+            messages.error(request, "Barcha maydonlarni to‘ldiring.")
+        elif len(telefon) < 9:
+            messages.error(request, "Telefon raqamni to‘g‘ri kiriting.")
         elif len(parol) < 6:
             messages.error(request, "Parol kamida 6 ta belgidan iborat bo‘lishi kerak.")
         elif parol != parol2:
@@ -103,24 +155,42 @@ def royxatdan_otish(request):
         elif User.objects.filter(username=telefon).exists():
             messages.error(request, "Bu telefon raqam allaqachon ro‘yxatdan o‘tgan.")
         else:
-            user = User.objects.create_user(
-                username=telefon,
-                password=parol,
-                first_name=ism,
-            )
-            login(request, user)
-            return redirect(next_url or "dashboard")
+            try:
+                user = User.objects.create_user(
+                    username=telefon,
+                    password=parol,
+                    first_name=ism,
+                )
+            except IntegrityError:
+                messages.error(request, "Bu telefon raqam allaqachon ro‘yxatdan o‘tgan.")
+            else:
+                login(request, user)
+                if next_url and next_url.startswith("/"):
+                    if next_url.startswith("/join/"):
+                        token = next_url.strip("/").split("/")[-1]
+                        obyekt_id = _taklif_token_qollash(request, token)
+                        if obyekt_id:
+                            return redirect("obyekt_detail", pk=obyekt_id)
+                    return redirect(next_url)
+                return redirect("dashboard")
 
     return render(request, "moliya/register.html", {"next": next_url})
 
 
-def chiqish(request):
+def chiqish_view(request):
     logout(request)
     return redirect("kirish")
 
 
+@login_required
+def taklif_qabul_qilish(request, token):
+    obyekt_id = _taklif_token_qollash(request, token)
+    if obyekt_id:
+        return redirect("obyekt_detail", pk=obyekt_id)
+    return redirect("dashboard")
+
+
 # ==================== ASOSIY SAHIFALAR ====================
-# dashboard funksiyasini shunga almashtiring:
 @login_required
 def dashboard(request):
     holat = request.GET.get("holat", "barchasi")
@@ -137,7 +207,6 @@ def dashboard(request):
     else:
         obyektlar = barcha_obyektlar
 
-    # Har bir obyekt uchun foydalanuvchining ruxsatini biriktiramiz
     azoliklar = {
         a.obyekt_id: a
         for a in ObyektAzosi.objects.filter(foydalanuvchi=request.user, obyekt__in=obyektlar)
@@ -165,22 +234,22 @@ def dashboard(request):
     }
     return render(request, "moliya/dashboard.html", context)
 
-
 @login_required
 def obyekt_detail(request, pk):
     obyekt, ruxsat = get_obyekt_va_ruxsat(request.user, pk)
 
-    xarajatlar = obyekt.xarajatlar.select_related("kategoriya", "kiritgan_xodim").order_by("-sana", "-id") if ruxsat["xarajat_korish"] else Xarajat.objects.none()
-    avanslar = obyekt.avanslar.select_related("kiritgan_xodim").order_by("-sana", "-id") if ruxsat["avans_korish"] else Avans.objects.none()
-
-    azolar = obyekt.azolar.select_related("foydalanuvchi").all() if ruxsat["egami"] else []
-    faol_takliflar = obyekt.takliflar.filter(ishlatilgan=False, tugash_vaqti__gt=timezone.now()) if ruxsat["egami"] else []
+    xarajatlar = obyekt.xarajatlar.select_related("kategoriya", "kiritgan_xodim").order_by("-sana", "-id")
+    avanslar = obyekt.avanslar.select_related("kiritgan_xodim").order_by("-sana", "-id")
+    loglar = obyekt.loglar.select_related("foydalanuvchi")[:50]
+    azolar = obyekt.azolar.select_related("foydalanuvchi").order_by("id")
+    faol_takliflar = [t for t in obyekt.takliflar.order_by("-yaratilgan_sana")[:10] if t.yaroqlimi]
 
     context = {
         "obyekt": obyekt,
         "ruxsat": ruxsat,
         "xarajatlar": xarajatlar,
         "avanslar": avanslar,
+        "loglar": loglar,
         "azolar": azolar,
         "faol_takliflar": faol_takliflar,
         "rol_tanlovi": ObyektAzosi.ROL_TANLOVI,
@@ -191,31 +260,134 @@ def obyekt_detail(request, pk):
     return render(request, "moliya/obyekt_detail.html", context)
 
 
+# ==================== OBYEKT VA A'ZOLAR BOSHQARUVI ====================
+
 @login_required
 def obyekt_qoshish(request):
     if request.method == "POST":
-        obyekt_nomi = request.POST.get("nomi", "").strip()
-        if obyekt_nomi:
-            obyekt = Obyekt.objects.create(ega=request.user, nomi=obyekt_nomi, faolmi=True)
-            ObyektAzosi.objects.create(
+        nomi = request.POST.get("nomi", "").strip()
+        if nomi:
+            obyekt = Obyekt.objects.create(nomi=nomi, ega=request.user)
+            ObyektAzosi.objects.get_or_create(
                 obyekt=obyekt,
                 foydalanuvchi=request.user,
-                rol="egasi",
-                **ObyektAzosi.standart_ruxsatlar("egasi"),
+                defaults={
+                    "rol": "egasi",
+                    "xarajat_korish": True,
+                    "avans_korish": True,
+                    "xarajat_qoshish": True,
+                    "avans_qoshish": True,
+                    "tahrirlash": True,
+                    "excel_yuklash": True,
+                },
             )
+            messages.success(request, f"«{nomi}» obyekti yaratildi.")
     return redirect("dashboard")
 
 
 @login_required
 def obyekt_holat_ozgartir(request, pk):
+    obyekt, ruxsat = get_obyekt_va_ruxsat(request.user, pk)
+    if not ruxsat["egami"]:
+        raise PermissionDenied("Faqat obyekt egasi holatni o‘zgartira oladi.")
     if request.method == "POST":
-        obyekt, ruxsat = get_obyekt_va_ruxsat(request.user, pk)
-        if not ruxsat["egami"]:
-            raise PermissionDenied("Faqat obyekt egasi holatni o‘zgartira oladi.")
         obyekt.faolmi = not obyekt.faolmi
-        obyekt.save()
-    return redirect(request.META.get("HTTP_REFERER", "dashboard"))
+        obyekt.save(update_fields=["faolmi"])
+    return redirect("obyekt_detail", pk=obyekt.id)
 
+
+@login_required
+def azo_qoshish(request, obyekt_id):
+    obyekt, ruxsat = get_obyekt_va_ruxsat(request.user, obyekt_id)
+    if not ruxsat["egami"]:
+        raise PermissionDenied("Faqat obyekt egasi a’zo qo‘sha oladi.")
+
+    if request.method == "POST":
+        telefon = telefon_tozalash(request.POST.get("telefon"))
+        rol = request.POST.get("rol", "klient")
+        if rol not in dict(ObyektAzosi.ROL_TANLOVI):
+            rol = "klient"
+
+        foydalanuvchi = User.objects.filter(username=telefon).first()
+        if not foydalanuvchi:
+            messages.error(
+                request,
+                "Bu telefon raqamli foydalanuvchi hali ro‘yxatdan o‘tmagan. Bir martalik taklif havolasi yuboring.",
+            )
+        elif foydalanuvchi.id == obyekt.ega_id:
+            messages.error(request, "Bu foydalanuvchi allaqachon obyekt egasi.")
+        else:
+            azo, yaratildi = ObyektAzosi.objects.get_or_create(
+                obyekt=obyekt,
+                foydalanuvchi=foydalanuvchi,
+                defaults={"rol": rol},
+            )
+            if yaratildi:
+                azo.rol_standart_ruxsatlar()
+                azo.save()
+                messages.success(request, f"{foydalanuvchi.first_name or foydalanuvchi.username} obyektga qo‘shildi.")
+            else:
+                messages.info(request, "Bu foydalanuvchi allaqachon obyekt a’zosi.")
+
+    return redirect("obyekt_detail", pk=obyekt.id)
+
+
+@login_required
+def azo_ruxsat_ozgartir(request, azo_id):
+    azo = get_object_or_404(ObyektAzosi, pk=azo_id)
+    obyekt, ruxsat = get_obyekt_va_ruxsat(request.user, azo.obyekt_id)
+    if not ruxsat["egami"]:
+        raise PermissionDenied("Faqat obyekt egasi ruxsatlarni o‘zgartira oladi.")
+
+    if request.method == "POST" and azo.foydalanuvchi_id != obyekt.ega_id:
+        azo.xarajat_korish = bool(request.POST.get("xarajat_korish"))
+        azo.avans_korish = bool(request.POST.get("avans_korish"))
+        azo.xarajat_qoshish = bool(request.POST.get("xarajat_qoshish"))
+        azo.avans_qoshish = bool(request.POST.get("avans_qoshish"))
+        azo.tahrirlash = bool(request.POST.get("tahrirlash"))
+        azo.excel_yuklash = bool(request.POST.get("excel_yuklash"))
+        azo.save()
+        messages.success(request, f"{azo.foydalanuvchi.first_name or azo.foydalanuvchi.username} ruxsatlari saqlandi.")
+
+    return redirect("obyekt_detail", pk=obyekt.id)
+
+
+@login_required
+def azo_ochirish(request, azo_id):
+    azo = get_object_or_404(ObyektAzosi, pk=azo_id)
+    obyekt, ruxsat = get_obyekt_va_ruxsat(request.user, azo.obyekt_id)
+    if not ruxsat["egami"]:
+        raise PermissionDenied("Faqat obyekt egasi a’zoni o‘chira oladi.")
+
+    if request.method == "POST" and azo.foydalanuvchi_id != obyekt.ega_id:
+        azo.delete()
+        messages.success(request, "A’zo obyekt tarkibidan chiqarildi.")
+
+    return redirect("obyekt_detail", pk=obyekt.id)
+
+
+@login_required
+def taklif_yaratish(request, obyekt_id):
+    obyekt, ruxsat = get_obyekt_va_ruxsat(request.user, obyekt_id)
+    if not ruxsat["egami"]:
+        raise PermissionDenied("Faqat obyekt egasi taklif havolasi yarata oladi.")
+
+    if request.method == "POST":
+        rol = request.POST.get("rol", "klient")
+        if rol not in dict(ObyektAzosi.ROL_TANLOVI):
+            rol = "klient"
+        TaklifHavolasi.objects.create(
+            obyekt=obyekt,
+            rol=rol,
+            token=secrets.token_urlsafe(24),
+            yaratgan_foydalanuvchi=request.user,
+        )
+        messages.success(request, "Bir martalik taklif havolasi yaratildi.")
+
+    return redirect("obyekt_detail", pk=obyekt.id)
+
+
+# ==================== XARAJAT VA AVANS CRUD + LOGLAR ====================
 
 @login_required
 def xarajat_qoshish(request):
@@ -231,34 +403,93 @@ def xarajat_qoshish(request):
         birliklar = request.POST.getlist("birlik[]")
         narxlar = request.POST.getlist("dona_narxi[]")
 
-        yangi_xarajatlar = []
         for i in range(len(nomlar)):
-            nom = nomlar[i].strip()
-            if not nom:
+            nomi = nomlar[i].strip()
+            if not nomi:
                 continue
-
-            miqdor = Decimal(miqdorlar[i] or "1")
-            narx = Decimal(narxlar[i] or "0")
             kat_id = kategoriyalar[i] if i < len(kategoriyalar) and kategoriyalar[i] else None
+            miqdor = Decimal(miqdorlar[i] or "1") if i < len(miqdorlar) else Decimal("1")
+            birlik = birliklar[i] if i < len(birliklar) and birliklar[i] else "dona"
+            narx = Decimal(narxlar[i] or "0") if i < len(narxlar) else Decimal("0")
 
-            yangi_xarajatlar.append(
-                Xarajat(
-                    obyekt=obyekt,
-                    kategoriya_id=int(kat_id) if kat_id else None,
-                    sana=sana,
-                    mahsulot_nomi=nom,
-                    miqdor=miqdor,
-                    birlik=birliklar[i] if i < len(birliklar) else "dona",
-                    dona_narxi=narx,
-                    jami_uzs=miqdor * narx,
-                    kiritgan_xodim=request.user,
-                )
+            x = Xarajat.objects.create(
+                obyekt=obyekt,
+                sana=sana,
+                mahsulot_nomi=nomi,
+                kategoriya_id=int(kat_id) if kat_id else None,
+                miqdor=miqdor,
+                birlik=birlik,
+                dona_narxi=narx,
+                kiritgan_xodim=request.user,
+            )
+            log_yoz(
+                obyekt,
+                request.user,
+                "Xarajat qo‘shildi",
+                f"«{x.mahsulot_nomi}» ({x.miqdor} {x.birlik} × {x.dona_narxi:,.0f}) = {x.jami_uzs:,.0f} so‘m".replace(
+                    ",", " "),
             )
 
-        if yangi_xarajatlar:
-            Xarajat.objects.bulk_create(yangi_xarajatlar)
-
     return redirect(request.META.get("HTTP_REFERER", "dashboard"))
+
+
+@login_required
+def xarajat_tahrirlash(request, pk):
+    xarajat = get_object_or_404(Xarajat, pk=pk)
+    obyekt, ruxsat = get_obyekt_va_ruxsat(request.user, xarajat.obyekt_id)
+    if not ruxsat["tahrirlash"]:
+        raise PermissionDenied("Sizda bu xarajatni tahrirlash ruxsati yo‘q.")
+
+    if request.method == "POST":
+        eski_jami = xarajat.jami_uzs
+        eski_nom = xarajat.mahsulot_nomi
+
+        sana = request.POST.get("sana")
+        if sana:
+            xarajat.sana = sana
+        xarajat.mahsulot_nomi = request.POST.get("mahsulot_nomi",
+                                                 xarajat.mahsulot_nomi).strip() or xarajat.mahsulot_nomi
+        kat_id = request.POST.get("kategoriya")
+        xarajat.kategoriya_id = int(kat_id) if kat_id else None
+        xarajat.miqdor = Decimal(request.POST.get("miqdor") or xarajat.miqdor)
+        xarajat.birlik = request.POST.get("birlik") or xarajat.birlik
+        xarajat.dona_narxi = Decimal(request.POST.get("dona_narxi") or xarajat.dona_narxi)
+        xarajat.izoh = request.POST.get("izoh", "").strip()
+        xarajat.save()
+
+        log_yoz(
+            obyekt,
+            request.user,
+            "Xarajat o‘zgartirildi",
+            f"«{eski_nom}» → «{xarajat.mahsulot_nomi}»: {eski_jami:,.0f} so‘m → {xarajat.jami_uzs:,.0f} so‘m".replace(
+                ",", " "),
+        )
+        messages.success(request, "Xarajat o‘zgartirildi va logga yozildi.")
+
+    return redirect("obyekt_detail", pk=obyekt.id)
+
+
+@login_required
+def xarajat_ochirish(request, pk):
+    xarajat = get_object_or_404(Xarajat, pk=pk)
+    obyekt, ruxsat = get_obyekt_va_ruxsat(request.user, xarajat.obyekt_id)
+    if not ruxsat["tahrirlash"]:
+        raise PermissionDenied("Sizda bu xarajatni o‘chirish ruxsati yo‘q.")
+
+    if request.method == "POST":
+        nom = xarajat.mahsulot_nomi
+        jami = xarajat.jami_uzs
+        xarajat.delete()
+
+        log_yoz(
+            obyekt,
+            request.user,
+            "Xarajat o‘chirildi",
+            f"«{nom}» ({jami:,.0f} so‘m) o‘chirildi".replace(",", " "),
+        )
+        messages.success(request, "Xarajat o‘chirildi va logga yozildi.")
+
+    return redirect("obyekt_detail", pk=obyekt.id)
 
 
 @login_required
@@ -269,204 +500,97 @@ def avans_qoshish(request):
             raise PermissionDenied("Sizda bu obyektga avans qo‘shish ruxsati yo‘q.")
 
         valyuta = request.POST.get("valyuta", "UZS")
-        kurs = Decimal(request.POST.get("kurs") or "1")
+        kurs = Decimal(request.POST.get("kurs") or "1") if valyuta == "USD" else Decimal("1")
+        summa = Decimal(request.POST.get("summa") or "0")
+        izoh = request.POST.get("izoh", "").strip()
 
-        Avans.objects.create(
+        avans = Avans.objects.create(
             obyekt=obyekt,
             sana=request.POST.get("sana") or timezone.localdate(),
-            summa=Decimal(request.POST.get("summa") or "0"),
+            summa=summa,
             valyuta=valyuta,
             kurs=kurs,
-            izoh=request.POST.get("izoh", ""),
+            izoh=izoh,
             kiritgan_xodim=request.user,
         )
+        log_yoz(
+            obyekt,
+            request.user,
+            "Avans qo‘shildi",
+            f"({avans.summa} {avans.valyuta}) {avans.summa_uzs:,.0f} so‘m qo‘shildi".replace(",", " "),
+        )
+
     return redirect(request.META.get("HTTP_REFERER", "dashboard"))
 
 
-# ==================== A’ZOLAR VA TAKLIF HAVOLASI ====================
-
 @login_required
-def azo_qoshish(request, pk):
-    obyekt, ruxsat = get_obyekt_va_ruxsat(request.user, pk)
-    if not ruxsat["egami"]:
-        raise PermissionDenied("Faqat obyekt egasi a’zo qo‘sha oladi.")
+def avans_tahrirlash(request, pk):
+    avans = get_object_or_404(Avans, pk=pk)
+    obyekt, ruxsat = get_obyekt_va_ruxsat(request.user, avans.obyekt_id)
+    if not ruxsat["tahrirlash"]:
+        raise PermissionDenied("Sizda bu avansni tahrirlash ruxsati yo‘q.")
 
     if request.method == "POST":
-        telefon = telefon_tozalash(request.POST.get("telefon"))
-        rol = request.POST.get("rol", "klient")
-        if rol not in ("usta", "klient", "egasi"):
-            rol = "klient"
+        eski_uzs = avans.summa_uzs
+        eski_asl = f"{avans.summa} {avans.valyuta}"
 
-        user = User.objects.filter(username=telefon).first()
-        if not user:
-            messages.error(request, f"{telefon} raqamli foydalanuvchi tizimda topilmadi. Unga taklif havolasi yuboring.")
+        sana = request.POST.get("sana")
+        if sana:
+            avans.sana = sana
+
+        summa_raw = request.POST.get("summa")
+        if summa_raw not in (None, ""):
+            avans.summa = Decimal(summa_raw)
+
+        valyuta_raw = request.POST.get("valyuta")
+        if valyuta_raw in ("UZS", "USD"):
+            avans.valyuta = valyuta_raw
+
+        kurs_raw = request.POST.get("kurs")
+        if avans.valyuta == "USD":
+            if kurs_raw not in (None, ""):
+                avans.kurs = Decimal(kurs_raw)
         else:
-            ObyektAzosi.objects.update_or_create(
-                obyekt=obyekt,
-                foydalanuvchi=user,
-                defaults={"rol": rol, **ObyektAzosi.standart_ruxsatlar(rol)},
-            )
-            messages.success(request, f"{user.first_name or user.username} obyektga qo‘shildi.")
+            avans.kurs = Decimal("1")
 
-    return redirect("obyekt_detail", pk=pk)
+        avans.izoh = request.POST.get("izoh", "").strip()
+        avans.save()
+
+        yangi_asl = f"{avans.summa} {avans.valyuta}"
+        yangi_uzs = avans.summa_uzs
+
+        log_yoz(
+            obyekt,
+            request.user,
+            "Avans o‘zgartirildi",
+            f"({eski_asl}) {eski_uzs:,.0f} so‘m → ({yangi_asl}) {yangi_uzs:,.0f} so‘m".replace(",", " "),
+        )
+        messages.success(request, "Avans o‘zgartirildi va logga yozildi.")
+
+    return redirect("obyekt_detail", pk=obyekt.id)
 
 
 @login_required
-def azo_ruxsat_ozgartir(request, azo_id):
-    azo = get_object_or_404(ObyektAzosi, pk=azo_id)
-    _, ruxsat = get_obyekt_va_ruxsat(request.user, azo.obyekt_id)
-    if not ruxsat["egami"]:
-        raise PermissionDenied("Faqat obyekt egasi ruxsatlarni o‘zgartira oladi.")
+def avans_ochirish(request, pk):
+    avans = get_object_or_404(Avans, pk=pk)
+    obyekt, ruxsat = get_obyekt_va_ruxsat(request.user, avans.obyekt_id)
+    if not ruxsat["tahrirlash"]:
+        raise PermissionDenied("Sizda bu avansni o‘chirish ruxsati yo‘q.")
 
     if request.method == "POST":
-        azo.xarajat_korish = "xarajat_korish" in request.POST
-        azo.avans_korish = "avans_korish" in request.POST
-        azo.xarajat_qoshish = "xarajat_qoshish" in request.POST
-        azo.avans_qoshish = "avans_qoshish" in request.POST
-        azo.tahrirlash = "tahrirlash" in request.POST
-        azo.excel_yuklash = "excel_yuklash" in request.POST
-        azo.save()
-        messages.success(request, "Ruxsatlar saqlandi.")
+        asl = f"{avans.summa} {avans.valyuta}"
+        uzs = avans.summa_uzs
+        avans.delete()
 
-    return redirect("obyekt_detail", pk=azo.obyekt_id)
+        log_yoz(
+            obyekt,
+            request.user,
+            "Avans o‘chirildi",
+            f"({asl}) {uzs:,.0f} so‘m o‘chirildi".replace(",", " "),
+        )
+        messages.success(request, "Avans o‘chirildi va logga yozildi.")
 
-
-@login_required
-def azo_ochirish(request, azo_id):
-    azo = get_object_or_404(ObyektAzosi, pk=azo_id)
-    _, ruxsat = get_obyekt_va_ruxsat(request.user, azo.obyekt_id)
-    if not ruxsat["egami"]:
-        raise PermissionDenied("Faqat obyekt egasi a’zoni chiqara oladi.")
-
-    obyekt_id = azo.obyekt_id
-    if request.method == "POST" and azo.foydalanuvchi_id != azo.obyekt.ega_id:
-        azo.delete()
-        messages.success(request, "A’zo obyektdan chiqarildi.")
-
-    return redirect("obyekt_detail", pk=obyekt_id)
-
-
-@login_required
-def taklif_yaratish(request, pk):
-    obyekt, ruxsat = get_obyekt_va_ruxsat(request.user, pk)
-    if not ruxsat["egami"]:
-        raise PermissionDenied("Faqat obyekt egasi taklif havolasi yarata oladi.")
-
-    if request.method == "POST":
-        rol = request.POST.get("rol", "klient")
-        if rol not in ("usta", "klient"):
-            rol = "klient"
-        TaklifHavolasi.objects.create(obyekt=obyekt, yaratgan=request.user, rol=rol)
-        messages.success(request, "Yangi bir martalik taklif havolasi yaratildi (24 soat amal qiladi).")
-
-    return redirect("obyekt_detail", pk=pk)
-
-
-@login_required
-def taklif_qabul(request, token):
-    taklif = get_object_or_404(TaklifHavolasi, token=token)
-    if not taklif.yaroqlimi:
-        messages.error(request, "Bu taklif havolasi eskirgan yoki allaqachon ishlatilgan.")
-        return redirect("dashboard")
-
-    ObyektAzosi.objects.update_or_create(
-        obyekt=taklif.obyekt,
-        foydalanuvchi=request.user,
-        defaults={"rol": taklif.rol, **ObyektAzosi.standart_ruxsatlar(taklif.rol)},
-    )
-    taklif.ishlatilgan = True
-    taklif.save()
-    messages.success(request, f"Siz «{taklif.obyekt.nomi}» obyektiga qo‘shildingiz!")
-    return redirect("obyekt_detail", pk=taklif.obyekt_id)
-
-
-# ==================== EXCEL EXPORT ====================
-
-@login_required
-def excel_export(request, pk=None):
-    wb = openpyxl.Workbook()
-    ws = wb.active
-
-    if pk:
-        obyekt, ruxsat = get_obyekt_va_ruxsat(request.user, pk)
-        if not ruxsat["excel_yuklash"]:
-            raise PermissionDenied("Sizda Excel yuklab olish ruxsati yo‘q.")
-        obyektlar = [obyekt]
-        avans_korsat = ruxsat["avans_korish"]
-        fayl_nomi = f"{obyekt.nomi}_hisobot.xlsx"
-        ws.title = "Hisobot"
-    else:
-        obyektlar = foydalanuvchi_obyektlari(request.user).filter(
-            Q(ega=request.user) | Q(azolar__foydalanuvchi=request.user, azolar__excel_yuklash=True)
-        ).distinct()
-        avans_korsat = True
-        fayl_nomi = "barcha_obyektlar_hisobot.xlsx"
-        ws.title = "Umumiy hisobot"
-
-    header_font = Font(bold=True, color="FFFFFF")
-    header_fill = PatternFill(start_color="1E293B", end_color="1E293B", fill_type="solid")
-    bold_font = Font(bold=True)
-    num_fmt = "#,##0"
-
-    ustunlar = ["Sana", "Obyekt", "Kategoriya", "Mahsulot / Xizmat", "Miqdor", "Birlik", "Narxi (so‘m)", "Jami (so‘m)"]
-    ws.append(ustunlar)
-    for col in range(1, len(ustunlar) + 1):
-        cell = ws.cell(row=1, column=col)
-        cell.font = header_font
-        cell.fill = header_fill
-        cell.alignment = Alignment(horizontal="center")
-
-    qator = 2
-    jami_xarajat = Decimal("0")
-
-    for ob in obyektlar:
-        for x in ob.xarajatlar.select_related("kategoriya").order_by("sana", "id"):
-            qator_jami = x.miqdor * x.dona_narxi
-            jami_xarajat += qator_jami
-
-            ws.append([
-                x.sana.strftime("%d.%m.%Y"),
-                ob.nomi,
-                x.kategoriya.nomi if x.kategoriya else "-",
-                x.mahsulot_nomi,
-                float(x.miqdor),
-                x.birlik,
-                float(x.dona_narxi),
-                float(qator_jami),
-            ])
-            ws.cell(row=qator, column=7).number_format = num_fmt
-            ws.cell(row=qator, column=8).number_format = num_fmt
-            qator += 1
-
-    ws.append(["", "", "", "JAMI XARAJAT:", "", "", "", float(jami_xarajat)])
-    ws.cell(row=qator, column=4).font = bold_font
-    ws.cell(row=qator, column=8).font = bold_font
-    ws.cell(row=qator, column=8).number_format = num_fmt
-
-    if avans_korsat:
-        jami_avans = sum((ob.jami_avans for ob in obyektlar), Decimal("0"))
-        qoldiq = jami_avans - jami_xarajat
-
-        ws.append(["", "", "", "JAMI AVANS:", "", "", "", float(jami_avans)])
-        ws.cell(row=qator + 1, column=4).font = bold_font
-        ws.cell(row=qator + 1, column=8).font = bold_font
-        ws.cell(row=qator + 1, column=8).number_format = num_fmt
-
-        ws.append(["", "", "", "QOLDIQ (BALANS):", "", "", "", float(qoldiq)])
-        ws.cell(row=qator + 2, column=4).font = bold_font
-        ws.cell(row=qator + 2, column=8).font = bold_font
-        ws.cell(row=qator + 2, column=8).number_format = num_fmt
-
-    kengliklar = [12, 22, 18, 32, 10, 10, 15, 18]
-    for i, w in enumerate(kengliklar, start=1):
-        ws.column_dimensions[openpyxl.utils.get_column_letter(i)].width = w
-
-    response = HttpResponse(
-        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-    )
-    response["Content-Disposition"] = f'attachment; filename="{fayl_nomi}"'
-    wb.save(response)
-    return response
+    return redirect("obyekt_detail", pk=obyekt.id)
 
 
 # ==================== PROFIL VA SOZLAMALAR ====================
@@ -518,3 +642,205 @@ def kategoriya_ochirish(request, pk):
         kat.delete()
         messages.success(request, "Kategoriya o‘chirildi.")
     return redirect("sozlamalar")
+
+
+# ==================== EXCEL EXPORT ====================
+
+@login_required
+def excel_export(request, pk=None):
+    wb = openpyxl.Workbook()
+    ws = wb.active
+
+    if pk:
+        obyekt, ruxsat = get_obyekt_va_ruxsat(request.user, pk)
+        if not ruxsat["excel_yuklash"]:
+            raise PermissionDenied("Sizda Excel yuklab olish ruxsati yo‘q.")
+        obyektlar = [obyekt]
+        avans_korsat = ruxsat["avans_korish"]
+        fayl_nomi = f"{obyekt.nomi}_hisobot.xlsx"
+        ws.title = "Hisobot"
+        umumiy_rejimi = False
+    else:
+        obyektlar = list(
+            foydalanuvchi_obyektlari(request.user)
+            .filter(Q(ega=request.user) | Q(azolar__foydalanuvchi=request.user, azolar__excel_yuklash=True))
+            .distinct()
+        )
+        avans_korsat = True
+        fayl_nomi = "barcha_obyektlar_hisobot.xlsx"
+        ws.title = "Umumiy hisobot"
+        umumiy_rejimi = True
+
+    header_font = Font(bold=True, color="FFFFFF")
+    kirim_fill = PatternFill(start_color="065F46", end_color="065F46", fill_type="solid")
+    chiqim_fill = PatternFill(start_color="7F1D1D", end_color="7F1D1D", fill_type="solid")
+    obyekt_fill = PatternFill(start_color="1E293B", end_color="1E293B", fill_type="solid")
+    jami_fill = PatternFill(start_color="0F172A", end_color="0F172A", fill_type="solid")
+    bold_font = Font(bold=True)
+    num_fmt = "#,##0"
+
+    qator = 1
+    umumiy_avans_jami = Decimal("0")
+    umumiy_xarajat_jami = Decimal("0")
+
+    def sarlavha_qator(matn, fill):
+        nonlocal qator
+        ws.merge_cells(start_row=qator, start_column=1, end_row=qator, end_column=8)
+        cell = ws.cell(row=qator, column=1, value=matn)
+        cell.font = header_font
+        cell.fill = fill
+        cell.alignment = Alignment(horizontal="left", vertical="center")
+        qator += 1
+
+    def ustun_sarlavhalari(ustunlar, fill):
+        nonlocal qator
+        for col_idx, nom in enumerate(ustunlar, start=1):
+            cell = ws.cell(row=qator, column=col_idx, value=nom)
+            cell.font = header_font
+            cell.fill = fill
+            cell.alignment = Alignment(horizontal="center")
+        qator += 1
+
+    for ob in obyektlar:
+        if umumiy_rejimi:
+            sarlavha_qator(f"OBYEKT: {ob.nomi}", obyekt_fill)
+
+        ob_avans_sum = Decimal("0")
+        ob_xarajat_sum = Decimal("0")
+
+        if avans_korsat:
+            sarlavha_qator("KIRIM (AVANSLAR)", kirim_fill)
+            ustun_sarlavhalari(
+                ["Sana", "Valyuta", "Kurs", "Asl summa", "Izoh / O‘zgarish", "Kiritgan", "", "Summa (so‘m)"],
+                kirim_fill,
+            )
+
+            avans_loglari = list(
+                ob.loglar.filter(amal_turi__icontains="Avans").order_by("yaratilgan_sana", "id")
+            )
+
+            for a in ob.avanslar.select_related("kiritgan_xodim").order_by("sana", "id"):
+                ob_avans_sum += a.summa_uzs
+                ws.append([
+                    a.sana.strftime("%d.%m.%Y"),
+                    a.valyuta,
+                    float(a.kurs),
+                    float(a.summa),
+                    a.izoh or "-",
+                    a.kiritgan_xodim.first_name or a.kiritgan_xodim.username if a.kiritgan_xodim else "-",
+                    "",
+                    float(a.summa_uzs),
+                ])
+                ws.cell(row=qator, column=4).number_format = "#,##0.00"
+                ws.cell(row=qator, column=8).number_format = num_fmt
+                qator += 1
+
+            for lg in avans_loglari:
+                if "o‘zgartirildi" in lg.amal_turi.lower() or "o‘chirildi" in lg.amal_turi.lower():
+                    ws.append([
+                        lg.yaratilgan_sana.strftime("%d.%m.%Y"),
+                        "LOG",
+                        "",
+                        "",
+                        f"{lg.amal_turi}: {lg.tavsilot}",
+                        lg.foydalanuvchi.first_name or lg.foydalanuvchi.username if lg.foydalanuvchi else "-",
+                        "",
+                        "",
+                    ])
+                    ws.cell(row=qator, column=5).font = Font(italic=True, color="B45309")
+                    qator += 1
+
+            ws.append(["", "", "", "", "JAMI KIRIM (AVANS):", "", "", float(ob_avans_sum)])
+            ws.cell(row=qator, column=5).font = bold_font
+            ws.cell(row=qator, column=8).font = bold_font
+            ws.cell(row=qator, column=8).number_format = num_fmt
+            qator += 2
+
+        sarlavha_qator("CHIQIM (XARAJATLAR)", chiqim_fill)
+        ustun_sarlavhalari(
+            ["Sana", "Kategoriya", "Mahsulot / Xizmat", "Miqdor", "Birlik", "Narxi (so‘m)", "Kiritgan", "Jami (so‘m)"],
+            chiqim_fill,
+        )
+
+        for x in ob.xarajatlar.select_related("kategoriya", "kiritgan_xodim").order_by("sana", "id"):
+            qator_jami = x.miqdor * x.dona_narxi
+            ob_xarajat_sum += qator_jami
+            ws.append([
+                x.sana.strftime("%d.%m.%Y"),
+                x.kategoriya.nomi if x.kategoriya else "-",
+                x.mahsulot_nomi,
+                float(x.miqdor),
+                x.birlik,
+                float(x.dona_narxi),
+                x.kiritgan_xodim.first_name or x.kiritgan_xodim.username if x.kiritgan_xodim else "-",
+                float(qator_jami),
+            ])
+            ws.cell(row=qator, column=6).number_format = num_fmt
+            ws.cell(row=qator, column=8).number_format = num_fmt
+            qator += 1
+
+        ws.append(["", "", "JAMI CHIQIM (XARAJAT):", "", "", "", "", float(ob_xarajat_sum)])
+        ws.cell(row=qator, column=3).font = bold_font
+        ws.cell(row=qator, column=8).font = bold_font
+        ws.cell(row=qator, column=8).number_format = num_fmt
+        qator += 1
+
+        if avans_korsat:
+            qoldiq = ob_avans_sum - ob_xarajat_sum
+            holat_nomi = "QOLDIQ:" if qoldiq >= 0 else "YETMADI:"
+
+            ws.append(["", "", "JAMI AVANS:", "", "", "", "", float(ob_avans_sum)])
+            ws.cell(row=qator, column=3).font = bold_font
+            ws.cell(row=qator, column=8).font = bold_font
+            ws.cell(row=qator, column=8).number_format = num_fmt
+            qator += 1
+
+            ws.append(["", "", "JAMI CHIQIM:", "", "", "", "", float(ob_xarajat_sum)])
+            ws.cell(row=qator, column=3).font = bold_font
+            ws.cell(row=qator, column=8).font = bold_font
+            ws.cell(row=qator, column=8).number_format = num_fmt
+            qator += 1
+
+            ws.append(["", "", holat_nomi, "", "", "", "", float(qoldiq)])
+            ws.cell(row=qator, column=3).font = bold_font
+            ws.cell(row=qator, column=8).font = Font(bold=True, color="047857" if qoldiq >= 0 else "B91C1C")
+            ws.cell(row=qator, column=8).number_format = num_fmt
+            qator += 2
+
+            umumiy_avans_jami += ob_avans_sum
+
+        umumiy_xarajat_jami += ob_xarajat_sum
+        qator += 1
+
+    if umumiy_rejimi:
+        sarlavha_qator("BARCHA OBYEKTLAR BO‘YICHA UMUMIY JAMI", jami_fill)
+        umumiy_qoldiq = umumiy_avans_jami - umumiy_xarajat_jami
+        umumiy_holat = "UMUMIY QOLDIQ:" if umumiy_qoldiq >= 0 else "UMUMIY YETMADI:"
+
+        ws.append(["", "", "UMUMIY AVANS:", "", "", "", "", float(umumiy_avans_jami)])
+        ws.cell(row=qator, column=3).font = bold_font
+        ws.cell(row=qator, column=8).font = bold_font
+        ws.cell(row=qator, column=8).number_format = num_fmt
+        qator += 1
+
+        ws.append(["", "", "UMUMIY CHIQIM:", "", "", "", "", float(umumiy_xarajat_jami)])
+        ws.cell(row=qator, column=3).font = bold_font
+        ws.cell(row=qator, column=8).font = bold_font
+        ws.cell(row=qator, column=8).number_format = num_fmt
+        qator += 1
+
+        ws.append(["", "", umumiy_holat, "", "", "", "", float(umumiy_qoldiq)])
+        ws.cell(row=qator, column=3).font = bold_font
+        ws.cell(row=qator, column=8).font = Font(bold=True, color="047857" if umumiy_qoldiq >= 0 else "B91C1C")
+        ws.cell(row=qator, column=8).number_format = num_fmt
+
+    kengliklar = [13, 18, 28, 12, 12, 16, 18, 20]
+    for i, w in enumerate(kengliklar, start=1):
+        ws.column_dimensions[openpyxl.utils.get_column_letter(i)].width = w
+
+    response = HttpResponse(
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
+    response["Content-Disposition"] = f'attachment; filename="{fayl_nomi}"'
+    wb.save(response)
+    return response

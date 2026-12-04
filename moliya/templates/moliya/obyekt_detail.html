@@ -9,7 +9,7 @@
 </head>
 <body class="bg-zinc-950 text-zinc-100 min-h-screen pb-24">
 
-<!-- TEPA PANEL (Bosilganda A'zolar va Sozlamalar ochiladi) -->
+<!-- TEPA PANEL -->
 <header class="bg-zinc-950/95 backdrop-blur-md border-b border-zinc-800 sticky top-0 z-20">
     <div class="max-w-2xl mx-auto px-3 py-3 flex items-center gap-3">
         <a href="{% url 'dashboard' %}" class="w-9 h-9 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-300 hover:text-white">←</a>
@@ -63,12 +63,15 @@
     </div>
     {% endif %}
 
-    <!-- KIRIM / CHIQIM TABLARI -->
-    <div class="grid grid-cols-2 gap-1.5 bg-zinc-900 p-1 rounded-xl border border-zinc-800 text-xs font-medium">
+    <!-- KIRIM / CHIQIM / LOGLAR TABLARI -->
+    <div class="grid grid-cols-3 gap-1.5 bg-zinc-900 p-1 rounded-xl border border-zinc-800 text-xs font-medium">
         <button onclick="tabAlmashtir('xarajat')" id="btnXarajat" class="py-2 rounded-lg bg-amber-500 text-zinc-950 font-semibold">Chiqimlar ({{ xarajatlar.count }})</button>
         {% if ruxsat.avans_korish %}
-        <button onclick="tabAlmashtir('avans')" id="btnAvans" class="py-2 rounded-lg text-zinc-400">Kirim / Avans ({{ avanslar.count }})</button>
+        <button onclick="tabAlmashtir('avans')" id="btnAvans" class="py-2 rounded-lg text-zinc-400">Kirim ({{ avanslar.count }})</button>
+        {% else %}
+        <div class="py-2 rounded-lg text-zinc-600 text-center cursor-not-allowed">Kirim (yopiq)</div>
         {% endif %}
+        <button onclick="tabAlmashtir('loglar')" id="btnLoglar" class="py-2 rounded-lg text-zinc-400">Loglar ({{ loglar|length }})</button>
     </div>
 
     <!-- CHIQIMLAR -->
@@ -83,7 +86,25 @@
                     {% if x.kiritgan_xodim %}• {{ x.kiritgan_xodim.first_name|default:x.kiritgan_xodim.username }}{% endif %}
                 </p>
             </div>
-            <span class="shrink-0 font-bold text-sm text-rose-400">-{{ x.jami_uzs|floatformat:0|intcomma }}</span>
+            <div class="flex items-center gap-2 shrink-0">
+                <span class="font-bold text-sm text-rose-400">-{{ x.jami_uzs|floatformat:0|intcomma }}</span>
+                {% if ruxsat.tahrirlash %}
+                <button type="button"
+                        data-id="{{ x.id }}"
+                        data-sana="{{ x.sana|date:'Y-m-d' }}"
+                        data-nomi="{{ x.mahsulot_nomi }}"
+                        data-kat="{{ x.kategoriya_id|default:'' }}"
+                        data-miqdor="{{ x.miqdor }}"
+                        data-birlik="{{ x.birlik }}"
+                        data-narx="{{ x.dona_narxi }}"
+                        onclick="xarajatTahrirOch(this)"
+                        class="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs">✏️</button>
+                <form method="POST" action="{% url 'xarajat_ochirish' x.id %}" onsubmit="return confirm('Xarajat o‘chirilsinmi?')">
+                    {% csrf_token %}
+                    <button type="submit" class="p-1.5 rounded-lg bg-zinc-800 hover:bg-rose-950 text-xs">🗑</button>
+                </form>
+                {% endif %}
+            </div>
         </div>
         {% empty %}
         <p class="text-center text-xs text-zinc-500 py-10">Hali xarajat kiritilmagan</p>
@@ -104,13 +125,46 @@
                     {% if a.kiritgan_xodim %}• {{ a.kiritgan_xodim.first_name|default:a.kiritgan_xodim.username }}{% endif %}
                 </p>
             </div>
-            <span class="shrink-0 font-bold text-sm text-emerald-400">+{{ a.summa_uzs|floatformat:0|intcomma }}</span>
+            <div class="flex items-center gap-2 shrink-0">
+                <span class="font-bold text-sm text-emerald-400">+{{ a.summa_uzs|floatformat:0|intcomma }}</span>
+                {% if ruxsat.tahrirlash %}
+                <button type="button"
+                        data-id="{{ a.id }}"
+                        data-sana="{{ a.sana|date:'Y-m-d' }}"
+                        data-summa="{{ a.summa }}"
+                        data-valyuta="{{ a.valyuta }}"
+                        data-kurs="{{ a.kurs }}"
+                        data-izoh="{{ a.izoh }}"
+                        onclick="avansTahrirOch(this)"
+                        class="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs">✏️</button>
+                <form method="POST" action="{% url 'avans_ochirish' a.id %}" onsubmit="return confirm('Avans o‘chirilsinmi?')">
+                    {% csrf_token %}
+                    <button type="submit" class="p-1.5 rounded-lg bg-zinc-800 hover:bg-rose-950 text-xs">🗑</button>
+                </form>
+                {% endif %}
+            </div>
         </div>
         {% empty %}
         <p class="text-center text-xs text-zinc-500 py-10">Hali avans kiritilmagan</p>
         {% endfor %}
     </div>
     {% endif %}
+
+    <!-- LOGLAR (EGASI, KLIENT VA USTALARGA KO‘RINADI) -->
+    <div id="tabLoglar" class="hidden space-y-2">
+        {% for l in loglar %}
+        <div class="bg-zinc-900 border border-zinc-800/80 rounded-2xl px-4 py-3 space-y-1">
+            <div class="flex items-center justify-between text-xs">
+                <span class="font-semibold text-amber-400">{{ l.amal_turi }}</span>
+                <span class="text-zinc-500">{{ l.yaratilgan_sana|date:"d.m.Y H:i" }}</span>
+            </div>
+            <p class="text-xs text-zinc-200">{{ l.tavsilot }}</p>
+            <p class="text-[11px] text-zinc-500">Kim: {{ l.foydalanuvchi.first_name|default:l.foydalanuvchi.username|default:"Noma’lum" }}</p>
+        </div>
+        {% empty %}
+        <p class="text-center text-xs text-zinc-500 py-10">Hali o‘zgarish loglari yo‘q</p>
+        {% endfor %}
+    </div>
 </main>
 
 <!-- PASTKI AMAL TUGMALARI -->
@@ -125,7 +179,7 @@
 </div>
 {% endif %}
 
-<!-- ==================== A'ZOLAR VA SOZLAMALAR MODALI ==================== -->
+<!-- A'ZOLAR VA SOZLAMALAR MODALI -->
 <div id="guruhInfoModal" class="hidden fixed inset-0 bg-black/80 z-50 flex items-end sm:items-center justify-center sm:p-4">
     <div class="bg-zinc-900 border-t sm:border border-zinc-800 rounded-t-3xl sm:rounded-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
         <div class="px-5 py-4 border-b border-zinc-800 flex items-center justify-between">
@@ -226,6 +280,11 @@
                             <div class="w-9 h-5 bg-zinc-800 rounded-full peer peer-checked:bg-amber-500 relative after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
                         </label>
                         <label class="flex items-center justify-between text-xs cursor-pointer">
+                            <span>Tahrirlash / O‘chirish</span>
+                            <input type="checkbox" name="tahrirlash" {% if a.tahrirlash %}checked{% endif %} class="sr-only peer">
+                            <div class="w-9 h-5 bg-zinc-800 rounded-full peer peer-checked:bg-amber-500 relative after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+                        </label>
+                        <label class="flex items-center justify-between text-xs cursor-pointer">
                             <span>Excel yuklab olish</span>
                             <input type="checkbox" name="excel_yuklash" {% if a.excel_yuklash %}checked{% endif %} class="sr-only peer">
                             <div class="w-9 h-5 bg-zinc-800 rounded-full peer peer-checked:bg-amber-500 relative after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
@@ -273,6 +332,35 @@
 </div>
 {% endif %}
 
+<!-- XARAJAT TAHRIRLASH MODALI -->
+{% if ruxsat.tahrirlash %}
+<div id="xarajatTahrirModal" class="hidden fixed inset-0 bg-black/80 z-50 flex items-end sm:items-center justify-center sm:p-4">
+    <div class="bg-zinc-900 border-t sm:border border-zinc-800 rounded-t-3xl sm:rounded-2xl w-full max-w-md p-5">
+        <div class="flex justify-between items-center mb-4">
+            <h3 class="font-bold text-base">Xarajatni tahrirlash</h3>
+            <button onclick="closeModal('xarajatTahrirModal')" class="text-zinc-400 text-2xl">×</button>
+        </div>
+        <form id="xarajatTahrirForm" method="POST" class="space-y-3">
+            {% csrf_token %}
+            <input type="date" id="xtSana" name="sana" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm">
+            <input type="text" id="xtNomi" name="mahsulot_nomi" required class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm">
+            <select id="xtKat" name="kategoriya" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm">
+                <option value="">Kategoriya (ixtiyoriy)</option>
+                {% for k in kategoriyalar %}<option value="{{ k.id }}">{{ k.nomi }}</option>{% endfor %}
+            </select>
+            <div class="grid grid-cols-3 gap-2">
+                <input type="number" step="0.01" id="xtMiqdor" name="miqdor" required class="bg-zinc-950 border border-zinc-800 rounded-xl px-2.5 py-2 text-sm">
+                <select id="xtBirlik" name="birlik" class="bg-zinc-950 border border-zinc-800 rounded-xl px-2 py-2 text-sm">
+                    {% for val, label in birliklar %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
+                </select>
+                <input type="number" step="0.01" id="xtNarx" name="dona_narxi" required class="bg-zinc-950 border border-zinc-800 rounded-xl px-2.5 py-2 text-sm">
+            </div>
+            <button type="submit" class="w-full py-3 rounded-xl bg-amber-500 text-zinc-950 font-bold text-sm">Yangilash</button>
+        </form>
+    </div>
+</div>
+{% endif %}
+
 <!-- AVANS QO‘SHISH MODALI -->
 {% if ruxsat.avans_qoshish %}
 <div id="avansModal" class="hidden fixed inset-0 bg-black/80 z-50 flex items-end sm:items-center justify-center sm:p-4">
@@ -300,24 +388,78 @@
 </div>
 {% endif %}
 
+<!-- AVANS TAHRIRLASH MODALI -->
+{% if ruxsat.tahrirlash %}
+<div id="avansTahrirModal" class="hidden fixed inset-0 bg-black/80 z-50 flex items-end sm:items-center justify-center sm:p-4">
+    <div class="bg-zinc-900 border-t sm:border border-zinc-800 rounded-t-3xl sm:rounded-2xl w-full max-w-md p-5">
+        <div class="flex justify-between items-center mb-4">
+            <h3 class="font-bold text-base">Avansni tahrirlash</h3>
+            <button onclick="closeModal('avansTahrirModal')" class="text-zinc-400 text-2xl">×</button>
+        </div>
+        <form id="avansTahrirForm" method="POST" class="space-y-3">
+            {% csrf_token %}
+            <div class="grid grid-cols-2 gap-2">
+                <input type="number" step="0.01" id="atSumma" name="summa" required class="bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm">
+                <select id="atValyuta" name="valyuta" onchange="document.getElementById('atKurs').classList.toggle('hidden', this.value !== 'USD')" class="bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm">
+                    <option value="UZS">So‘m (UZS)</option>
+                    <option value="USD">Dollar ($)</option>
+                </select>
+            </div>
+            <input type="number" step="0.01" id="atKurs" name="kurs" class="hidden w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm">
+            <input type="date" id="atSana" name="sana" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm">
+            <input type="text" id="atIzoh" name="izoh" placeholder="Izoh" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm">
+            <button type="submit" class="w-full py-3 rounded-xl bg-emerald-600 text-white font-bold text-sm">Yangilash</button>
+        </form>
+    </div>
+</div>
+{% endif %}
+
 <script>
     function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
     function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
 
     function tabAlmashtir(tab) {
-        const tx = document.getElementById('tabXarajat');
-        const ta = document.getElementById('tabAvans');
-        const bx = document.getElementById('btnXarajat');
-        const ba = document.getElementById('btnAvans');
-        if (tab === 'xarajat') {
-            tx?.classList.remove('hidden'); ta?.classList.add('hidden');
-            bx?.classList.add('bg-amber-500', 'text-zinc-950', 'font-semibold'); bx?.classList.remove('text-zinc-400');
-            ba?.classList.remove('bg-amber-500', 'text-zinc-950', 'font-semibold'); ba?.classList.add('text-zinc-400');
-        } else {
-            ta?.classList.remove('hidden'); tx?.classList.add('hidden');
-            ba?.classList.add('bg-amber-500', 'text-zinc-950', 'font-semibold'); ba?.classList.remove('text-zinc-400');
-            bx?.classList.remove('bg-amber-500', 'text-zinc-950', 'font-semibold'); bx?.classList.add('text-zinc-400');
-        }
+        const tabs = {
+            xarajat: { el: document.getElementById('tabXarajat'), btn: document.getElementById('btnXarajat') },
+            avans:   { el: document.getElementById('tabAvans'),   btn: document.getElementById('btnAvans') },
+            loglar:  { el: document.getElementById('tabLoglar'),  btn: document.getElementById('btnLoglar') },
+        };
+        Object.entries(tabs).forEach(([key, item]) => {
+            if (!item.el || !item.btn) return;
+            if (key === tab) {
+                item.el.classList.remove('hidden');
+                item.btn.classList.add('bg-amber-500', 'text-zinc-950', 'font-semibold');
+                item.btn.classList.remove('text-zinc-400');
+            } else {
+                item.el.classList.add('hidden');
+                item.btn.classList.remove('bg-amber-500', 'text-zinc-950', 'font-semibold');
+                item.btn.classList.add('text-zinc-400');
+            }
+        });
+    }
+
+    function xarajatTahrirOch(btn) {
+        const d = btn.dataset;
+        document.getElementById('xarajatTahrirForm').action = `/xarajat/${d.id}/tahrirlash/`;
+        document.getElementById('xtSana').value = d.sana;
+        document.getElementById('xtNomi').value = d.nomi;
+        document.getElementById('xtKat').value = d.kat;
+        document.getElementById('xtMiqdor').value = d.miqdor;
+        document.getElementById('xtBirlik').value = d.birlik;
+        document.getElementById('xtNarx').value = d.narx;
+        openModal('xarajatTahrirModal');
+    }
+
+    function avansTahrirOch(btn) {
+        const d = btn.dataset;
+        document.getElementById('avansTahrirForm').action = `/avans/${d.id}/tahrirlash/`;
+        document.getElementById('atSumma').value = d.summa;
+        document.getElementById('atValyuta').value = d.valyuta;
+        document.getElementById('atKurs').value = d.kurs;
+        document.getElementById('atKurs').classList.toggle('hidden', d.valyuta !== 'USD');
+        document.getElementById('atSana').value = d.sana;
+        document.getElementById('atIzoh').value = d.izoh;
+        openModal('avansTahrirModal');
     }
 
     function havolaNusxala(token, btn) {
