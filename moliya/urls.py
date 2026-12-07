@@ -31,4 +31,5 @@ urlpatterns = [
 
     path("excel/", views.excel_export, name="excel_export_all"),
     path("excel/obyekt/<int:pk>/", views.excel_export, name="excel_export_obyekt"),
+    path("obyekt/<int:pk>/ochirish/", views.obyekt_ochirish, name="obyekt_ochirish"),
 ]

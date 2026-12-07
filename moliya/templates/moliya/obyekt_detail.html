@@ -14,7 +14,7 @@
     <div class="max-w-2xl mx-auto px-3 py-3 flex items-center gap-3">
         <a href="{% url 'dashboard' %}" class="w-9 h-9 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-300 hover:text-white">←</a>
 
-        <button onclick="openModal('guruhInfoModal')" class="flex-1 flex items-center gap-3 text-left min-w-0 group">
+        <button type="button" onclick="openModal('guruhInfoModal')" class="flex-1 flex items-center gap-3 text-left min-w-0 group">
             <div class="w-10 h-10 shrink-0 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center font-bold text-sm">
                 {{ obyekt.nomi|slice:":2"|upper }}
             </div>
@@ -65,13 +65,13 @@
 
     <!-- KIRIM / CHIQIM / LOGLAR TABLARI -->
     <div class="grid grid-cols-3 gap-1.5 bg-zinc-900 p-1 rounded-xl border border-zinc-800 text-xs font-medium">
-        <button onclick="tabAlmashtir('xarajat')" id="btnXarajat" class="py-2 rounded-lg bg-amber-500 text-zinc-950 font-semibold">Chiqimlar ({{ xarajatlar.count }})</button>
+        <button type="button" onclick="tabAlmashtir('xarajat')" id="btnXarajat" class="py-2 rounded-lg bg-amber-500 text-zinc-950 font-semibold">Chiqimlar ({{ xarajatlar.count }})</button>
         {% if ruxsat.avans_korish %}
-        <button onclick="tabAlmashtir('avans')" id="btnAvans" class="py-2 rounded-lg text-zinc-400">Kirim ({{ avanslar.count }})</button>
+        <button type="button" onclick="tabAlmashtir('avans')" id="btnAvans" class="py-2 rounded-lg text-zinc-400">Kirim ({{ avanslar.count }})</button>
         {% else %}
         <div class="py-2 rounded-lg text-zinc-600 text-center cursor-not-allowed">Kirim (yopiq)</div>
         {% endif %}
-        <button onclick="tabAlmashtir('loglar')" id="btnLoglar" class="py-2 rounded-lg text-zinc-400">Loglar ({{ loglar|length }})</button>
+        <button type="button" onclick="tabAlmashtir('loglar')" id="btnLoglar" class="py-2 rounded-lg text-zinc-400">Loglar ({{ loglar|length }})</button>
     </div>
 
     <!-- CHIQIMLAR -->
@@ -171,10 +171,10 @@
 {% if ruxsat.xarajat_qoshish or ruxsat.avans_qoshish %}
 <div class="fixed bottom-3 inset-x-4 max-w-2xl mx-auto flex gap-2 z-20">
     {% if ruxsat.xarajat_qoshish %}
-    <button onclick="openModal('xarajatModal')" class="flex-1 py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-sm shadow-lg shadow-amber-500/20">➖ Xarajat</button>
+    <button type="button" onclick="openModal('xarajatModal')" class="flex-1 py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-sm shadow-lg shadow-amber-500/20">➖ Xarajat</button>
     {% endif %}
     {% if ruxsat.avans_qoshish %}
-    <button onclick="openModal('avansModal')" class="flex-1 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-lg shadow-emerald-600/20">➕ Avans</button>
+    <button type="button" onclick="openModal('avansModal')" class="flex-1 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-lg shadow-emerald-600/20">➕ Avans</button>
     {% endif %}
 </div>
 {% endif %}
@@ -184,7 +184,7 @@
     <div class="bg-zinc-900 border-t sm:border border-zinc-800 rounded-t-3xl sm:rounded-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
         <div class="px-5 py-4 border-b border-zinc-800 flex items-center justify-between">
             <h3 class="font-bold text-base">{{ obyekt.nomi }} — A’zolar</h3>
-            <button onclick="closeModal('guruhInfoModal')" class="text-zinc-400 text-2xl leading-none">×</button>
+            <button type="button" onclick="closeModal('guruhInfoModal')" class="text-zinc-400 text-2xl leading-none">×</button>
         </div>
 
         <div class="p-4 overflow-y-auto space-y-4">
@@ -295,6 +295,15 @@
                 </div>
                 {% endfor %}
             </div>
+
+            <form method="POST" action="{% url 'obyekt_ochirish' obyekt.id %}"
+                  onsubmit="return confirm('«{{ obyekt.nomi }}» obyektini va unga tegishli barcha xarajat, avans va loglarni butunlay o‘chirmoqchimisiz?')"
+                  class="pt-3 border-t border-zinc-800">
+                {% csrf_token %}
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-400 text-xs font-bold transition">
+                    🗑️ Obyektni butunlay o‘chirish
+                </button>
+            </form>
             {% else %}
             <p class="text-xs text-zinc-400 text-center py-6">Siz bu obyektda <b>{{ ruxsat.rol|title }}</b> sifatida qo‘shilgansiz.</p>
             {% endif %}
@@ -305,27 +314,37 @@
 <!-- XARAJAT QO‘SHISH MODALI -->
 {% if ruxsat.xarajat_qoshish %}
 <div id="xarajatModal" class="hidden fixed inset-0 bg-black/80 z-50 flex items-end sm:items-center justify-center sm:p-4">
-    <div class="bg-zinc-900 border-t sm:border border-zinc-800 rounded-t-3xl sm:rounded-2xl w-full max-w-md p-5">
-        <div class="flex justify-between items-center mb-4">
+    <div class="bg-zinc-900 border-t sm:border border-zinc-800 rounded-t-3xl sm:rounded-2xl w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden">
+        <div class="px-5 py-4 border-b border-zinc-800 flex justify-between items-center">
             <h3 class="font-bold text-base">Xarajat qo‘shish</h3>
-            <button onclick="closeModal('xarajatModal')" class="text-zinc-400 text-2xl">×</button>
+            <button type="button" onclick="closeModal('xarajatModal')" class="text-zinc-400 text-2xl leading-none">×</button>
         </div>
-        <form method="POST" action="{% url 'xarajat_qoshish' %}" class="space-y-3">
+        <form method="POST" action="{% url 'xarajat_qoshish' %}" class="p-5 overflow-y-auto space-y-3">
             {% csrf_token %}
             <input type="hidden" name="obyekt" value="{{ obyekt.id }}">
             <input type="date" name="sana" value="{{ bugun }}" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm">
-            <input type="text" name="mahsulot_nomi[]" required placeholder="Mahsulot / xizmat nomi" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm">
-            <select name="kategoriya[]" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm">
-                <option value="">Kategoriya (ixtiyoriy)</option>
-                {% for k in kategoriyalar %}<option value="{{ k.id }}">{{ k.nomi }}</option>{% endfor %}
-            </select>
-            <div class="grid grid-cols-3 gap-2">
-                <input type="number" step="0.01" name="miqdor[]" value="1" required placeholder="Miqdor" class="bg-zinc-950 border border-zinc-800 rounded-xl px-2.5 py-2 text-sm">
-                <select name="birlik[]" class="bg-zinc-950 border border-zinc-800 rounded-xl px-2 py-2 text-sm">
-                    {% for val, label in birliklar %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
-                </select>
-                <input type="number" step="0.01" name="dona_narxi[]" required placeholder="Narxi" class="bg-zinc-950 border border-zinc-800 rounded-xl px-2.5 py-2 text-sm">
+
+            <div id="xarajatQatorlar" class="space-y-3">
+                <div class="bg-zinc-950/70 border border-zinc-800/90 rounded-2xl p-3 space-y-2.5">
+                    <input type="text" name="mahsulot_nomi[]" required placeholder="Mahsulot / xizmat nomi" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm">
+                    <select name="kategoriya[]" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm">
+                        <option value="">Kategoriya (ixtiyoriy)</option>
+                        {% for k in kategoriyalar %}<option value="{{ k.id }}">{{ k.nomi }}</option>{% endfor %}
+                    </select>
+                    <div class="grid grid-cols-3 gap-2">
+                        <input type="number" step="0.01" name="miqdor[]" value="1" required placeholder="Miqdor" class="bg-zinc-950 border border-zinc-800 rounded-xl px-2.5 py-2 text-sm">
+                        <select name="birlik[]" class="bg-zinc-950 border border-zinc-800 rounded-xl px-2 py-2 text-sm">
+                            {% for val, label in birliklar %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
+                        </select>
+                        <input type="number" step="0.01" name="dona_narxi[]" required placeholder="Narxi" class="bg-zinc-950 border border-zinc-800 rounded-xl px-2.5 py-2 text-sm">
+                    </div>
+                </div>
             </div>
+
+            <button type="button" onclick="yangiXarajatQator()" class="w-full py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold text-amber-400">
+                + Yana mahsulot qatori qo‘shish
+            </button>
+
             <button type="submit" class="w-full py-3 rounded-xl bg-amber-500 text-zinc-950 font-bold text-sm">Saqlash</button>
         </form>
     </div>
@@ -338,7 +357,7 @@
     <div class="bg-zinc-900 border-t sm:border border-zinc-800 rounded-t-3xl sm:rounded-2xl w-full max-w-md p-5">
         <div class="flex justify-between items-center mb-4">
             <h3 class="font-bold text-base">Xarajatni tahrirlash</h3>
-            <button onclick="closeModal('xarajatTahrirModal')" class="text-zinc-400 text-2xl">×</button>
+            <button type="button" onclick="closeModal('xarajatTahrirModal')" class="text-zinc-400 text-2xl leading-none">×</button>
         </div>
         <form id="xarajatTahrirForm" method="POST" class="space-y-3">
             {% csrf_token %}
@@ -367,7 +386,7 @@
     <div class="bg-zinc-900 border-t sm:border border-zinc-800 rounded-t-3xl sm:rounded-2xl w-full max-w-md p-5">
         <div class="flex justify-between items-center mb-4">
             <h3 class="font-bold text-base">Avans (Kirim) qo‘shish</h3>
-            <button onclick="closeModal('avansModal')" class="text-zinc-400 text-2xl">×</button>
+            <button type="button" onclick="closeModal('avansModal')" class="text-zinc-400 text-2xl leading-none">×</button>
         </div>
         <form method="POST" action="{% url 'avans_qoshish' %}" class="space-y-3">
             {% csrf_token %}
@@ -394,7 +413,7 @@
     <div class="bg-zinc-900 border-t sm:border border-zinc-800 rounded-t-3xl sm:rounded-2xl w-full max-w-md p-5">
         <div class="flex justify-between items-center mb-4">
             <h3 class="font-bold text-base">Avansni tahrirlash</h3>
-            <button onclick="closeModal('avansTahrirModal')" class="text-zinc-400 text-2xl">×</button>
+            <button type="button" onclick="closeModal('avansTahrirModal')" class="text-zinc-400 text-2xl leading-none">×</button>
         </div>
         <form id="avansTahrirForm" method="POST" class="space-y-3">
             {% csrf_token %}
@@ -415,8 +434,8 @@
 {% endif %}
 
 <script>
-    function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
-    function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+    function openModal(id) { document.getElementById(id)?.classList.remove('hidden'); }
+    function closeModal(id) { document.getElementById(id)?.classList.add('hidden'); }
 
     function tabAlmashtir(tab) {
         const tabs = {
@@ -436,6 +455,20 @@
                 item.btn.classList.add('text-zinc-400');
             }
         });
+    }
+
+    function yangiXarajatQator() {
+        const konteyner = document.getElementById('xarajatQatorlar');
+        const ilkQator = konteyner?.firstElementChild;
+        if (!ilkQator) return;
+        const yangi = ilkQator.cloneNode(true);
+        yangi.querySelectorAll('input').forEach(inp => {
+            inp.value = inp.name === 'miqdor[]' ? '1' : '';
+        });
+        yangi.querySelectorAll('select').forEach(sel => {
+            sel.selectedIndex = 0;
+        });
+        konteyner.appendChild(yangi);
     }
 
     function xarajatTahrirOch(btn) {

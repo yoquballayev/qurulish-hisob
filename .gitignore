@@ -3,7 +3,10 @@ __pycache__/
 *.pyc
 db.sqlite3
 .env
+*.env
 media/
 *.xlsx
 .vscode/
 .idea/
+staticfiles/
+*.log

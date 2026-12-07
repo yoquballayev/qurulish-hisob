@@ -1,0 +1,58 @@
+
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>404 — Sahifa topilmadi | Qurilish Hisob</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+
+<body class="bg-zinc-950 text-zinc-100 min-h-screen flex items-center justify-center p-4">
+
+    <div class="w-full max-w-lg text-center">
+
+        <!-- Logo -->
+        <div class="w-14 h-14 rounded-2xl bg-amber-500 text-zinc-950 mx-auto flex items-center justify-center font-black text-2xl shadow-lg shadow-amber-500/20">
+            Q
+        </div>
+
+        <!-- Error number -->
+        <h1 class="text-8xl sm:text-9xl font-black text-amber-500 mt-8 tracking-tighter">
+            404
+        </h1>
+
+        <!-- Message -->
+        <h2 class="text-2xl font-bold mt-4">
+            Sahifa topilmadi
+        </h2>
+
+        <p class="text-zinc-400 text-sm mt-3 leading-6 max-w-sm mx-auto">
+            Kechirasiz, siz qidirayotgan sahifa mavjud emas,
+            o‘chirilgan yoki manzili noto‘g‘ri kiritilgan bo‘lishi mumkin.
+        </p>
+
+        <!-- Actions -->
+        <div class="flex flex-col sm:flex-row justify-center gap-3 mt-8">
+
+            <a href="{% url 'dashboard' %}"
+               class="px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-sm transition shadow-lg shadow-amber-500/20">
+                Bosh sahifaga qaytish
+            </a>
+
+            <button onclick="history.back()"
+                    class="px-6 py-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 font-semibold text-sm transition">
+                Orqaga qaytish
+            </button>
+
+        </div>
+
+        <!-- Footer -->
+        <p class="text-xs text-zinc-600 mt-12">
+            &copy; {% now "Y" %} Qurilish Hisob. Barcha huquqlar himoyalangan.
+        </p>
+
+    </div>
+
+</body>
+</html>

@@ -1,6 +1,12 @@
 from decimal import Decimal
 import secrets
 from urllib.parse import urlencode
+from datetime import timedelta
+
+from hashlib import sha256
+from math import ceil
+
+from django.core.cache import cache
 
 from django.contrib import messages
 from django.contrib.auth import authenticate, get_user_model, login, logout
@@ -14,7 +20,7 @@ from django.utils import timezone
 import openpyxl
 from openpyxl.styles import Alignment, Font, PatternFill
 
-from .models import AmalLogi, Avans, Kategoriya, Obyekt, ObyektAzosi, TaklifHavolasi, Xarajat
+from .models import AmalLogi, Avans, Kategoriya, Obyekt, ObyektAzosi, TaklifHavolasi, Xarajat, TelegramOTP
 
 User = get_user_model()
 
@@ -28,6 +34,21 @@ def telefon_tozalash(telefon):
     if len(raqamlar) == 9:
         raqamlar = "998" + raqamlar
     return raqamlar
+
+
+def otp_cache_key(prefix, value):
+    digest = sha256(value.encode("utf-8")).hexdigest()
+    return f"otp:{prefix}:{digest}"
+
+
+def otp_cache_increment(key, timeout=600):
+    cache.add(key, 0, timeout=timeout)
+
+    try:
+        return cache.incr(key)
+    except ValueError:
+        cache.set(key, 1, timeout=timeout)
+        return 1
 
 
 def foydalanuvchi_obyektlari(user):
@@ -85,29 +106,26 @@ def log_yoz(obyekt, user, amal_turi, tavsilot):
 
 def _taklif_token_qollash(request, token):
     if not token:
-        return
+        return None
     taklif = TaklifHavolasi.objects.filter(token=token).select_related("obyekt").first()
     if not taklif:
         messages.error(request, "Taklif havolasi topilmadi.")
-        return
+        return None
     if not taklif.yaroqlimi:
         messages.error(request, "Taklif havolasi eskirgan yoki allaqachon ishlatilgan.")
-        return
+        return None
 
     obyekt = taklif.obyekt
     if obyekt.ega_id != request.user.id:
-        azo, yaratildi = ObyektAzosi.objects.get_or_create(
+        ruxsatlar = ObyektAzosi.standart_ruxsatlar(taklif.rol)
+        ObyektAzosi.objects.get_or_create(
             obyekt=obyekt,
             foydalanuvchi=request.user,
-            defaults={"rol": taklif.rol},
+            defaults={"rol": taklif.rol, **ruxsatlar},
         )
-        if yaratildi:
-            azo.rol_standart_ruxsatlar()
-            azo.save()
 
     taklif.ishlatilgan = True
-    taklif.ishlatgan_foydalanuvchi = request.user
-    taklif.save(update_fields=["ishlatilgan", "ishlatgan_foydalanuvchi"])
+    taklif.save(update_fields=["ishlatilgan"])
     messages.success(request, f"«{obyekt.nomi}» obyektiga {taklif.get_rol_display()} sifatida qo‘shildingiz.")
     return obyekt.id
 
@@ -138,41 +156,86 @@ def royxatdan_otish_view(request):
         return redirect("dashboard")
 
     next_url = request.GET.get("next") or request.POST.get("next") or ""
+
     if request.method == "POST":
         ism = request.POST.get("ism", "").strip()
         telefon = telefon_tozalash(request.POST.get("telefon"))
+        otp_kod = request.POST.get("otp_kod", "").strip()
         parol = request.POST.get("parol", "")
         parol2 = request.POST.get("parol2", "")
 
-        if not ism or not telefon or not parol:
+        if not ism or not telefon or not otp_kod or not parol:
             messages.error(request, "Barcha maydonlarni to‘ldiring.")
+
         elif len(telefon) < 9:
             messages.error(request, "Telefon raqamni to‘g‘ri kiriting.")
+
         elif len(parol) < 6:
             messages.error(request, "Parol kamida 6 ta belgidan iborat bo‘lishi kerak.")
+
         elif parol != parol2:
             messages.error(request, "Parollar bir-biriga mos kelmadi.")
+
         elif User.objects.filter(username=telefon).exists():
             messages.error(request, "Bu telefon raqam allaqachon ro‘yxatdan o‘tgan.")
+
         else:
-            try:
-                user = User.objects.create_user(
-                    username=telefon,
-                    password=parol,
-                    first_name=ism,
+            ip_address = request.META.get("REMOTE_ADDR", "")
+
+            otp_natija = otp_tekshir_va_tasdiqla(
+                telefon,
+                otp_kod,
+                ip_address,
+            )
+
+            if otp_natija["status"] == "blocked":
+                kutish = otp_natija["wait"]
+
+                messages.error(
+                    request,
+                    f"Juda ko‘p noto‘g‘ri urinish! "
+                    f"{kutish} soniyadan keyin qayta urinib ko‘ring."
                 )
-            except IntegrityError:
-                messages.error(request, "Bu telefon raqam allaqachon ro‘yxatdan o‘tgan.")
+
+            elif otp_natija["status"] != "ok":
+                messages.error(
+                    request,
+                    "Telegram OTP kodi noto‘g‘ri yoki muddati o‘tgan (5 daqiqa)."
+                )
+
             else:
-                login(request, user)
-                if next_url and next_url.startswith("/"):
-                    if next_url.startswith("/join/"):
-                        token = next_url.strip("/").split("/")[-1]
-                        obyekt_id = _taklif_token_qollash(request, token)
-                        if obyekt_id:
-                            return redirect("obyekt_detail", pk=obyekt_id)
-                    return redirect(next_url)
-                return redirect("dashboard")
+                try:
+                    user = User.objects.create_user(
+                        username=telefon,
+                        password=parol,
+                        first_name=ism,
+                    )
+
+                except IntegrityError:
+                    messages.error(
+                        request,
+                        "Bu telefon raqam allaqachon ro‘yxatdan o‘tgan."
+                    )
+
+                else:
+                    login(request, user)
+
+                    if next_url and next_url.startswith("/"):
+                        if next_url.startswith("/join/"):
+                            token = next_url.strip("/").split("/")[-1]
+                            obyekt_id = _taklif_token_qollash(
+                                request, token
+                            )
+
+                            if obyekt_id:
+                                return redirect(
+                                    "obyekt_detail",
+                                    pk=obyekt_id
+                                )
+
+                        return redirect(next_url)
+
+                    return redirect("dashboard")
 
     return render(request, "moliya/register.html", {"next": next_url})
 
@@ -234,6 +297,7 @@ def dashboard(request):
     }
     return render(request, "moliya/dashboard.html", context)
 
+
 @login_required
 def obyekt_detail(request, pk):
     obyekt, ruxsat = get_obyekt_va_ruxsat(request.user, pk)
@@ -258,6 +322,21 @@ def obyekt_detail(request, pk):
         "bugun": timezone.localdate().isoformat(),
     }
     return render(request, "moliya/obyekt_detail.html", context)
+
+
+@login_required
+def obyekt_ochirish(request, pk):
+    obyekt, ruxsat = get_obyekt_va_ruxsat(request.user, pk)
+    if not ruxsat["egami"]:
+        raise PermissionDenied("Faqat obyekt egasi obyektni o‘chira oladi.")
+
+    if request.method == "POST":
+        nomi = obyekt.nomi
+        obyekt.delete()
+        messages.success(request, f"«{nomi}» obyekti butunlay o‘chirildi.")
+        return redirect("dashboard")
+
+    return redirect("obyekt_detail", pk=obyekt.id)
 
 
 # ==================== OBYEKT VA A'ZOLAR BOSHQARUVI ====================
@@ -317,17 +396,23 @@ def azo_qoshish(request, obyekt_id):
         elif foydalanuvchi.id == obyekt.ega_id:
             messages.error(request, "Bu foydalanuvchi allaqachon obyekt egasi.")
         else:
-            azo, yaratildi = ObyektAzosi.objects.get_or_create(
+            ruxsatlar = ObyektAzosi.standart_ruxsatlar(rol)
+            _, yaratildi = ObyektAzosi.objects.get_or_create(
                 obyekt=obyekt,
                 foydalanuvchi=foydalanuvchi,
-                defaults={"rol": rol},
+                defaults={"rol": rol, **ruxsatlar},
             )
+
             if yaratildi:
-                azo.rol_standart_ruxsatlar()
-                azo.save()
-                messages.success(request, f"{foydalanuvchi.first_name or foydalanuvchi.username} obyektga qo‘shildi.")
+                messages.success(
+                    request,
+                    f"{foydalanuvchi.first_name or foydalanuvchi.username} obyektga qo‘shildi."
+                )
             else:
-                messages.info(request, "Bu foydalanuvchi allaqachon obyekt a’zosi.")
+                messages.info(
+                    request,
+                    "Bu foydalanuvchi allaqachon obyekt a’zosi."
+                )
 
     return redirect("obyekt_detail", pk=obyekt.id)
 
@@ -378,9 +463,9 @@ def taklif_yaratish(request, obyekt_id):
             rol = "klient"
         TaklifHavolasi.objects.create(
             obyekt=obyekt,
+            yaratgan=request.user,
             rol=rol,
             token=secrets.token_urlsafe(24),
-            yaratgan_foydalanuvchi=request.user,
         )
         messages.success(request, "Bir martalik taklif havolasi yaratildi.")
 
@@ -844,3 +929,113 @@ def excel_export(request, pk=None):
     response["Content-Disposition"] = f'attachment; filename="{fayl_nomi}"'
     wb.save(response)
     return response
+
+
+def otp_tekshir_va_tasdiqla(
+        telefon: str,
+        kod: str,
+        ip_address: str
+):
+    kod = (kod or "").strip()
+    telefon = telefon_tozalash(telefon)
+
+    if not telefon or not kod:
+        return {"status": "invalid"}
+
+    ip_address = ip_address or "unknown"
+
+    # Limitlar
+    WINDOW = 600
+    LOCK_TIME = 600
+    PHONE_LIMIT = 5
+    IP_LIMIT = 20
+
+    # Telefon + IP uchun alohida kalit
+    phone_ip = f"{telefon}:{ip_address}"
+
+    phone_key = otp_cache_key("fail:phone", phone_ip)
+    ip_key = otp_cache_key("fail:ip", ip_address)
+
+    phone_lock = otp_cache_key("lock:phone", phone_ip)
+    ip_lock = otp_cache_key("lock:ip", ip_address)
+
+    now = timezone.now()
+    now_timestamp = now.timestamp()
+
+    # Bloklangan holatni tekshirish
+    lock_times = []
+
+    for lock_key in (phone_lock, ip_lock):
+        blocked_until = cache.get(lock_key)
+
+        if blocked_until:
+            remaining = ceil(blocked_until - now_timestamp)
+
+            if remaining > 0:
+                lock_times.append(remaining)
+            else:
+                cache.delete(lock_key)
+
+    if lock_times:
+        return {
+            "status": "blocked",
+            "wait": max(lock_times),
+        }
+
+    # OTP ning 5 daqiqalik amal qilish muddati
+    chegara = now - timedelta(minutes=5)
+
+    otp = (
+        TelegramOTP.objects.filter(
+            telefon=telefon,
+            kod=kod,
+            ishlatilgan=False,
+            yaratilgan_sana__gte=chegara,
+        )
+        .order_by("-yaratilgan_sana", "-id")
+        .first()
+    )
+
+    # OTP noto'g'ri yoki muddati o'tgan
+    if not otp:
+        phone_attempts = otp_cache_increment(
+            phone_key, WINDOW
+        )
+
+        ip_attempts = otp_cache_increment(
+            ip_key, WINDOW
+        )
+
+        # Telefon + IP limitiga yetildi
+        if phone_attempts >= PHONE_LIMIT:
+            cache.set(
+                phone_lock,
+                now_timestamp + LOCK_TIME,
+                timeout=LOCK_TIME,
+            )
+
+        # IP limitiga yetildi
+        if ip_attempts >= IP_LIMIT:
+            cache.set(
+                ip_lock,
+                now_timestamp + LOCK_TIME,
+                timeout=LOCK_TIME,
+            )
+
+        if phone_attempts >= PHONE_LIMIT or ip_attempts >= IP_LIMIT:
+            return {
+                "status": "blocked",
+                "wait": LOCK_TIME,
+            }
+
+        return {"status": "invalid"}
+
+    # OTP muvaffaqiyatli tasdiqlandi
+    otp.ishlatilgan = True
+    otp.save(update_fields=["ishlatilgan"])
+
+    # Telefon + IP xato hisoblagichlarini tozalash
+    cache.delete(phone_key)
+    cache.delete(phone_lock)
+
+    return {"status": "ok"}
