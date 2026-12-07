@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="uz">
 <head>
@@ -48,9 +49,13 @@
         <button type="submit" class="w-full py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-amber-400 text-xs font-semibold">Parolni yangilash</button>
     </form>
 
-    <a href="{% url 'chiqish' %}" class="block w-full text-center py-3 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-400 font-semibold text-sm">
-        Akkauntdan chiqish
-    </a>
+    <!-- Xavfsiz POST orqali akkauntdan chiqish -->
+    <form method="POST" action="{% url 'chiqish' %}">
+        {% csrf_token %}
+        <button type="submit" class="block w-full text-center py-3 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-400 font-semibold text-sm">
+            Akkauntdan chiqish
+        </button>
+    </form>
 </main>
 
 <nav class="fixed bottom-0 inset-x-0 bg-zinc-950/95 backdrop-blur-md border-t border-zinc-800 z-30">
@@ -67,5 +72,6 @@
         </a>
     </div>
 </nav>
+
 </body>
 </html>

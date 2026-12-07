@@ -7,12 +7,14 @@ from hashlib import sha256
 from math import ceil
 
 from django.core.cache import cache
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.http import require_POST
 
 from django.contrib import messages
 from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -34,6 +36,36 @@ def telefon_tozalash(telefon):
     if len(raqamlar) == 9:
         raqamlar = "998" + raqamlar
     return raqamlar
+
+
+def xavfsiz_next_url(request):
+    next_url = (
+            request.POST.get("next")
+            or request.GET.get("next")
+            or ""
+    )
+
+    if url_has_allowed_host_and_scheme(
+            next_url,
+            allowed_hosts={request.get_host()},
+            require_https=request.is_secure(),
+    ):
+        return next_url
+
+    return ""
+
+
+def xavfsiz_referer(request):
+    referer = request.META.get("HTTP_REFERER", "")
+
+    if url_has_allowed_host_and_scheme(
+            referer,
+            allowed_hosts={request.get_host()},
+            require_https=request.is_secure(),
+    ):
+        return referer
+
+    return ""
 
 
 def otp_cache_key(prefix, value):
@@ -107,27 +139,63 @@ def log_yoz(obyekt, user, amal_turi, tavsilot):
 def _taklif_token_qollash(request, token):
     if not token:
         return None
-    taklif = TaklifHavolasi.objects.filter(token=token).select_related("obyekt").first()
-    if not taklif:
-        messages.error(request, "Taklif havolasi topilmadi.")
-        return None
-    if not taklif.yaroqlimi:
-        messages.error(request, "Taklif havolasi eskirgan yoki allaqachon ishlatilgan.")
-        return None
 
-    obyekt = taklif.obyekt
-    if obyekt.ega_id != request.user.id:
+    with transaction.atomic():
+        try:
+            taklif = (
+                TaklifHavolasi.objects
+                .select_for_update()
+                .get(token=token)
+            )
+        except TaklifHavolasi.DoesNotExist:
+            messages.error(request, "Taklif havolasi topilmadi.")
+            return None
+
+        # Token hali yaroqliligini qayta tekshirish
+        if not taklif.yaroqlimi:
+            messages.error(
+                request,
+                "Taklif havolasi eskirgan yoki allaqachon ishlatilgan."
+            )
+            return None
+
+        obyekt = taklif.obyekt
+
+        if obyekt.ega_id == request.user.id:
+            taklif.ishlatilgan = True
+            taklif.save(update_fields=["ishlatilgan"])
+
+            messages.info(request, "Siz bu obyektning egasisiz.")
+            return obyekt.id
+
         ruxsatlar = ObyektAzosi.standart_ruxsatlar(taklif.rol)
-        ObyektAzosi.objects.get_or_create(
+
+        azo, yaratildi = ObyektAzosi.objects.get_or_create(
             obyekt=obyekt,
             foydalanuvchi=request.user,
-            defaults={"rol": taklif.rol, **ruxsatlar},
+            defaults={
+                "rol": taklif.rol,
+                **ruxsatlar,
+            },
         )
 
-    taklif.ishlatilgan = True
-    taklif.save(update_fields=["ishlatilgan"])
-    messages.success(request, f"«{obyekt.nomi}» obyektiga {taklif.get_rol_display()} sifatida qo‘shildingiz.")
-    return obyekt.id
+        # Taklifni ishlatilgan deb belgilash
+        taklif.ishlatilgan = True
+        taklif.save(update_fields=["ishlatilgan"])
+
+        if yaratildi:
+            messages.success(
+                request,
+                f"«{obyekt.nomi}» obyektiga "
+                f"{taklif.get_rol_display()} sifatida qo‘shildingiz."
+            )
+        else:
+            messages.info(
+                request,
+                "Siz allaqachon bu obyekt a’zosisiz. Taklif havolasi ishlatildi."
+            )
+
+        return obyekt.id
 
 
 # ==================== AUTH (LOGIN / REGISTER / LOGOUT) ====================
@@ -136,15 +204,16 @@ def kirish_view(request):
     if request.user.is_authenticated:
         return redirect("dashboard")
 
-    next_url = request.GET.get("next") or request.POST.get("next") or ""
+    next_url = xavfsiz_next_url(request)
     if request.method == "POST":
         telefon = telefon_tozalash(request.POST.get("telefon"))
         parol = request.POST.get("parol", "")
         user = authenticate(request, username=telefon, password=parol)
         if user is not None:
             login(request, user)
-            if next_url and next_url.startswith("/"):
+            if next_url:
                 return redirect(next_url)
+
             return redirect("dashboard")
         messages.error(request, "Telefon raqam yoki parol noto‘g‘ri.")
 
@@ -155,7 +224,7 @@ def royxatdan_otish_view(request):
     if request.user.is_authenticated:
         return redirect("dashboard")
 
-    next_url = request.GET.get("next") or request.POST.get("next") or ""
+    next_url = xavfsiz_next_url(request)
 
     if request.method == "POST":
         ism = request.POST.get("ism", "").strip()
@@ -217,22 +286,12 @@ def royxatdan_otish_view(request):
                         "Bu telefon raqam allaqachon ro‘yxatdan o‘tgan."
                     )
 
+
                 else:
+
                     login(request, user)
 
-                    if next_url and next_url.startswith("/"):
-                        if next_url.startswith("/join/"):
-                            token = next_url.strip("/").split("/")[-1]
-                            obyekt_id = _taklif_token_qollash(
-                                request, token
-                            )
-
-                            if obyekt_id:
-                                return redirect(
-                                    "obyekt_detail",
-                                    pk=obyekt_id
-                                )
-
+                    if next_url:
                         return redirect(next_url)
 
                     return redirect("dashboard")
@@ -240,6 +299,8 @@ def royxatdan_otish_view(request):
     return render(request, "moliya/register.html", {"next": next_url})
 
 
+@login_required
+@require_POST
 def chiqish_view(request):
     logout(request)
     return redirect("kirish")
@@ -247,10 +308,39 @@ def chiqish_view(request):
 
 @login_required
 def taklif_qabul_qilish(request, token):
-    obyekt_id = _taklif_token_qollash(request, token)
-    if obyekt_id:
-        return redirect("obyekt_detail", pk=obyekt_id)
-    return redirect("dashboard")
+    taklif = (
+        TaklifHavolasi.objects
+        .select_related("obyekt")
+        .filter(token=token)
+        .first()
+    )
+
+    if not taklif:
+        messages.error(request, "Taklif havolasi topilmadi.")
+        return redirect("dashboard")
+
+    if not taklif.yaroqlimi:
+        messages.error(
+            request,
+            "Taklif havolasi eskirgan yoki allaqachon ishlatilgan."
+        )
+        return redirect("dashboard")
+
+    # Faqat POST orqali taklifni qabul qilish
+    if request.method == "POST":
+        obyekt_id = _taklif_token_qollash(request, token)
+
+        if obyekt_id:
+            return redirect("obyekt_detail", pk=obyekt_id)
+
+        return redirect("dashboard")
+
+    # GET so‘rovida faqat tasdiqlash sahifasi ko‘rsatiladi
+    return render(
+        request,
+        "moliya/taklif_tasdiqlash.html",
+        {"taklif": taklif}
+    )
 
 
 # ==================== ASOSIY SAHIFALAR ====================
@@ -515,7 +605,7 @@ def xarajat_qoshish(request):
                     ",", " "),
             )
 
-    return redirect(request.META.get("HTTP_REFERER", "dashboard"))
+    return redirect(xavfsiz_referer(request) or "dashboard")
 
 
 @login_required
@@ -605,7 +695,7 @@ def avans_qoshish(request):
             f"({avans.summa} {avans.valyuta}) {avans.summa_uzs:,.0f} so‘m qo‘shildi".replace(",", " "),
         )
 
-    return redirect(request.META.get("HTTP_REFERER", "dashboard"))
+    return redirect(xavfsiz_referer(request) or "dashboard")
 
 
 @login_required

@@ -2,15 +2,13 @@ from datetime import timedelta
 from decimal import Decimal
 from io import BytesIO
 
-
-
 from django.core.cache import cache
 from .views import otp_tekshir_va_tasdiqla, otp_cache_key
 
 from django.core.cache import cache
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 import openpyxl
@@ -263,23 +261,62 @@ class QurilishHisobFullTest(TestCase):
 
     def test_05_taklif_havolasi_bir_martalik(self):
         self.client.force_login(self.ega)
-        self.client.post(reverse("taklif_yaratish", args=[self.obyekt.id]), {"rol": "usta"})
-        taklif = TaklifHavolasi.objects.filter(obyekt=self.obyekt).first()
+
+        self.client.post(
+            reverse("taklif_yaratish", args=[self.obyekt.id]),
+            {"rol": "usta"},
+        )
+
+        taklif = TaklifHavolasi.objects.filter(
+            obyekt=self.obyekt
+        ).first()
+
         self.assertIsNotNone(taklif)
         self.assertTrue(taklif.yaroqlimi)
 
-        # Begona foydalanuvchi havola orqali kiradi
         self.client.force_login(self.begona)
-        res_join = self.client.get(f"/join/{taklif.token}/")
-        self.assertRedirects(res_join, reverse("obyekt_detail", args=[self.obyekt.id]))
-        self.assertTrue(
-            ObyektAzosi.objects.filter(obyekt=self.obyekt, foydalanuvchi=self.begona, rol="usta").exists()
+
+        url = reverse("taklif_qabul_qilish", args=[taklif.token])
+
+        # 1. GET orqali faqat tasdiqlash sahifasi ochilishi kerak
+        res_get = self.client.get(url)
+
+        self.assertEqual(res_get.status_code, 200)
+
+        self.assertFalse(
+            ObyektAzosi.objects.filter(
+                obyekt=self.obyekt,
+                foydalanuvchi=self.begona,
+            ).exists()
         )
 
-        # Ikkinchi marta ishlatilmasligi kerak
+        taklif.refresh_from_db()
+        self.assertFalse(taklif.ishlatilgan)
+
+        # 2. POST orqali taklif qabul qilinadi
+        res_post = self.client.post(url)
+
+        self.assertRedirects(
+            res_post,
+            reverse("obyekt_detail", args=[self.obyekt.id]),
+        )
+
+        self.assertTrue(
+            ObyektAzosi.objects.filter(
+                obyekt=self.obyekt,
+                foydalanuvchi=self.begona,
+                rol="usta",
+            ).exists()
+        )
+
         taklif.refresh_from_db()
         self.assertTrue(taklif.ishlatilgan)
         self.assertFalse(taklif.yaroqlimi)
+
+        # 3. Qayta ishlatishga ruxsat berilmasligi kerak
+        res_again = self.client.post(url)
+
+        self.assertRedirects(res_again, reverse("dashboard"))
 
     def test_06_excel_export_va_obyekt_ochirish(self):
         Avans.objects.create(
@@ -442,3 +479,190 @@ class QurilishHisobFullTest(TestCase):
 
         # Telefon + IP xato hisoblagichi tozalanganini tekshirish
         self.assertIsNone(cache.get(phone_key))
+
+    def test_11_tashqi_refererga_yonaltirmaslik(self):
+        self.client.force_login(self.ega)
+
+        tashqi_manzil = "https://attacker.example/fake"
+
+        # Xarajat qo‘shishda tashqi refererni tekshirish
+        res_xarajat = self.client.post(
+            reverse("xarajat_qoshish"),
+            {"obyekt": self.obyekt.id},
+            HTTP_REFERER=tashqi_manzil,
+        )
+
+        self.assertRedirects(
+            res_xarajat,
+            reverse("dashboard"),
+        )
+
+        # Avans qo‘shishda tashqi refererni tekshirish
+        res_avans = self.client.post(
+            reverse("avans_qoshish"),
+            {
+                "obyekt": self.obyekt.id,
+                "summa": "100000",
+                "valyuta": "UZS",
+            },
+            HTTP_REFERER=tashqi_manzil,
+        )
+
+        self.assertRedirects(
+            res_avans,
+            reverse("dashboard"),
+        )
+
+    def test_12_login_next_url_xavfsizligi(self):
+        # Ichki sahifaga yo'naltirish ishlashi kerak
+        res_safe = self.client.post(
+            reverse("kirish"),
+            {
+                "telefon": self.ega.username,
+                "parol": "password123",
+                "next": reverse("profil"),
+            },
+        )
+
+        self.assertRedirects(res_safe, reverse("profil"))
+
+        self.client.logout()
+
+        # Tashqi manzillar bloklanishi kerak
+        zararli_manzillar = [
+            "https://attacker.example/fake",
+            "//attacker.example/fake",
+        ]
+
+        for manzil in zararli_manzillar:
+            res = self.client.post(
+                reverse("kirish"),
+                {
+                    "telefon": self.ega.username,
+                    "parol": "password123",
+                    "next": manzil,
+                },
+            )
+
+            self.assertRedirects(res, reverse("dashboard"))
+            self.client.logout()
+
+    def test_13_register_next_url_xavfsizligi(self):
+        # Yangi foydalanuvchi uchun haqiqiy OTP yaratamiz
+        telefon = "998909998877"
+
+        TelegramOTP.objects.create(
+            telefon=telefon,
+            telegram_id=987654321,
+            kod="123456",
+            ishlatilgan=False,
+        )
+
+        # Tashqi manzilga yo'naltirishga urinish
+        res = self.client.post(
+            reverse("royxatdan_otish"),
+            {
+                "ism": "Test User",
+                "telefon": telefon,
+                "otp_kod": "123456",
+                "parol": "secret123",
+                "parol2": "secret123",
+                "next": "https://attacker.example/fake",
+            },
+        )
+
+        # Tashqi manzil qabul qilinmasligi kerak
+        self.assertRedirects(res, reverse("dashboard"))
+
+        # Foydalanuvchi ro'yxatdan o'tgan bo'lishi kerak
+        self.assertTrue(
+            User.objects.filter(username=telefon).exists()
+        )
+
+    def test_14_logout_faqat_post_orqali(self):
+        self.client.force_login(self.ega)
+
+        # GET orqali logout ishlamasligi kerak
+        res_get = self.client.get(reverse("chiqish"))
+
+        self.assertEqual(res_get.status_code, 405)
+
+        # Foydalanuvchi tizimdan chiqmagan bo'lishi kerak
+        self.assertIn("_auth_user_id", self.client.session)
+
+        # POST orqali logout ishlashi kerak
+        res_post = self.client.post(reverse("chiqish"))
+
+        self.assertRedirects(res_post, reverse("kirish"))
+
+        # Session tozalangan bo'lishi kerak
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_15_logout_csrf_himoyasi(self):
+        csrf_client = Client(enforce_csrf_checks=True)
+        csrf_client.force_login(self.ega)
+
+        # CSRF token olish uchun profil sahifasini ochamiz
+        csrf_client.get(reverse("profil"))
+        csrf_token = csrf_client.cookies["csrftoken"].value
+
+        # CSRF tokensiz logout ishlamasligi kerak
+        res = csrf_client.post(reverse("chiqish"))
+        self.assertEqual(res.status_code, 403)
+        self.assertIn("_auth_user_id", csrf_client.session)
+
+        # To'g'ri CSRF token bilan logout ishlashi kerak
+        res = csrf_client.post(
+            reverse("chiqish"),
+            HTTP_X_CSRFTOKEN=csrf_token,
+        )
+        self.assertRedirects(res, reverse("kirish"))
+        self.assertNotIn("_auth_user_id", csrf_client.session)
+
+    def test_16_taklif_csrf_himoyasi(self):
+        taklif = TaklifHavolasi.objects.create(
+            obyekt=self.obyekt,
+            yaratgan=self.ega,
+            rol="usta",
+        )
+
+        csrf_client = Client(enforce_csrf_checks=True)
+        csrf_client.force_login(self.begona)
+
+        url = reverse("taklif_qabul_qilish", args=[taklif.token])
+
+        # Tasdiqlash sahifasini ochib CSRF token olamiz
+        res_get = csrf_client.get(url)
+        self.assertEqual(res_get.status_code, 200)
+
+        csrf_token = csrf_client.cookies["csrftoken"].value
+
+        # Tokensiz taklifni qabul qilib bo'lmasligi kerak
+        res_bad = csrf_client.post(url)
+        self.assertEqual(res_bad.status_code, 403)
+
+        self.assertFalse(
+            ObyektAzosi.objects.filter(
+                obyekt=self.obyekt,
+                foydalanuvchi=self.begona,
+            ).exists()
+        )
+
+        # To'g'ri token bilan taklif qabul qilinadi
+        res_ok = csrf_client.post(
+            url,
+            HTTP_X_CSRFTOKEN=csrf_token,
+        )
+
+        self.assertRedirects(
+            res_ok,
+            reverse("obyekt_detail", args=[self.obyekt.id]),
+        )
+
+        self.assertTrue(
+            ObyektAzosi.objects.filter(
+                obyekt=self.obyekt,
+                foydalanuvchi=self.begona,
+                rol="usta",
+            ).exists()
+        )

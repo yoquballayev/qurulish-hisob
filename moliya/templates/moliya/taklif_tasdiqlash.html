@@ -1,0 +1,55 @@
+
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Taklifni qabul qilish — Qurilish Hisob</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-zinc-950 text-zinc-100 min-h-screen flex items-center justify-center px-4">
+
+    <main class="w-full max-w-md bg-zinc-900 border border-zinc-800 rounded-2xl p-6 space-y-5">
+
+        <div class="text-center">
+            <div class="text-5xl mb-4">🏗️</div>
+            <h1 class="text-xl font-bold">Sizga taklif yuborildi!</h1>
+            <p class="text-sm text-zinc-400 mt-2">
+                Quyidagi obyektga qo‘shilishni xohlaysizmi?
+            </p>
+        </div>
+
+        <div class="bg-zinc-950 border border-zinc-800 rounded-xl p-4 space-y-3">
+            <div>
+                <p class="text-xs text-zinc-500">Obyekt nomi</p>
+                <p class="font-semibold text-amber-400 mt-1">
+                    {{ taklif.obyekt.nomi }}
+                </p>
+            </div>
+
+            <div class="border-t border-zinc-800 pt-3">
+                <p class="text-xs text-zinc-500">Sizning rolingiz</p>
+                <p class="font-medium mt-1">
+                    {{ taklif.get_rol_display }}
+                </p>
+            </div>
+        </div>
+
+        <form method="POST" class="space-y-3">
+            {% csrf_token %}
+
+            <button type="submit"
+                class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-sm">
+                Taklifni qabul qilish
+            </button>
+        </form>
+
+        <a href="{% url 'dashboard' %}"
+           class="block w-full text-center py-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-sm font-semibold">
+            Hozircha yo‘q, bekor qilish
+        </a>
+
+    </main>
+
+</body>
+</html>
