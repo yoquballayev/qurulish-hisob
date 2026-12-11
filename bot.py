@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import os
 import sys
 from pathlib import Path
@@ -25,6 +26,14 @@ django.setup()
 from django.conf import settings
 from asgiref.sync import sync_to_async
 from moliya.models import TelegramOTP
+
+# Logging konfiguratsiyasi
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
+)
+
+logger = logging.getLogger("qurilish_hisob.bot")
 
 # Telegram tokeni .env faylidan olinadi
 BOT_TOKEN = settings.TELEGRAM_BOT_TOKEN
@@ -142,7 +151,7 @@ async def start_handler(message: Message):
     )
 
     await message.answer(
-        "Assalomu alaykum! <b>Qurilish Hisob</b> tizimiga kirish yoki ro‘yxatdan o‘tish uchun "
+        "Assalomu alaykum! <b>BOBUR'S PROJECT</b> tizimiga kirish yoki ro‘yxatdan o‘tish uchun "
         "pastdagi tugma orqali telefon raqamingizni yuboring:",
         reply_markup=kb,
         parse_mode="HTML",
@@ -229,6 +238,9 @@ async def main():
         )
 
     bot = Bot(token=BOT_TOKEN)
+
+    logger.info("Qurilish Hisob Telegram bot ishga tushmoqda.")
+
     await dp.start_polling(bot)
 
 

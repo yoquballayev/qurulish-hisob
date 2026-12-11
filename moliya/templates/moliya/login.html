@@ -1,49 +1,56 @@
+{% load static %}
 <!DOCTYPE html>
 <html lang="uz">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Kirish — Qurilish Hisob</title>
+    <title>Kirish — BOBUR'S PROJECT</title>
     <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="bg-zinc-950 text-zinc-100 min-h-screen flex items-center justify-center p-4">
-    <div class="w-full max-w-sm bg-zinc-900 border border-zinc-800 rounded-2xl p-6 space-y-5 shadow-2xl">
-        <div class="text-center space-y-1.5">
-            <div class="w-12 h-12 rounded-2xl bg-amber-500 text-zinc-950 mx-auto flex items-center justify-center font-black text-xl shadow-lg shadow-amber-500/20">Q</div>
-            <h1 class="text-xl font-bold pt-1">Qurilish Hisob</h1>
-            <p class="text-xs text-zinc-400">Shaxsiy kabinetga kirish</p>
-        </div>
+<div class="w-full max-w-sm bg-zinc-900 border border-zinc-800 rounded-2xl p-6 space-y-5 shadow-2xl">
+    <div class="text-center space-y-1.5">
+        <img
+                src="{% static 'moliya/images/boburs-project-logo.png' %}"
+                alt="BOBUR'S PROJECT"
+                class="w-20 h-20 rounded-full object-cover mx-auto shadow-lg"
+        >
+        <h1 class="text-xl font-bold pt-1">BOBUR'S PROJECT</h1>
+        <p class="text-xs text-zinc-400">Shaxsiy kabinetga kirish</p>
+    </div>
 
-        {% if messages %}
+    {% if messages %}
         <div class="space-y-2">
             {% for m in messages %}
-            <div class="text-xs px-3.5 py-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300">{{ m }}</div>
+                <div class="text-xs px-3.5 py-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300">{{ m }}</div>
             {% endfor %}
         </div>
-        {% endif %}
+    {% endif %}
 
-        <form method="POST" class="space-y-3.5">
-            {% csrf_token %}
-            <input type="hidden" name="next" value="{{ next }}">
-            <div>
-                <label class="text-xs text-zinc-400">Telefon raqam</label>
-                <input type="tel" name="telefon" required placeholder="+998 90 123 45 67"
-                       class="w-full mt-1 bg-zinc-950 border border-zinc-800 focus:border-amber-500 rounded-xl px-3.5 py-2.5 text-sm outline-none transition">
-            </div>
-            <div>
-                <label class="text-xs text-zinc-400">Parol</label>
-                <input type="password" name="parol" required placeholder="••••••••"
-                       class="w-full mt-1 bg-zinc-950 border border-zinc-800 focus:border-amber-500 rounded-xl px-3.5 py-2.5 text-sm outline-none transition">
-            </div>
-            <button type="submit" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-sm shadow-lg shadow-amber-500/20 active:scale-[0.99] transition">
-                Kirish
-            </button>
-        </form>
+    <form method="POST" class="space-y-3.5">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next }}">
+        <div>
+            <label class="text-xs text-zinc-400">Telefon raqam</label>
+            <input type="tel" name="telefon" required placeholder="+998 90 123 45 67"
+                   class="w-full mt-1 bg-zinc-950 border border-zinc-800 focus:border-amber-500 rounded-xl px-3.5 py-2.5 text-sm outline-none transition">
+        </div>
+        <div>
+            <label class="text-xs text-zinc-400">Parol</label>
+            <input type="password" name="parol" required placeholder="••••••••"
+                   class="w-full mt-1 bg-zinc-950 border border-zinc-800 focus:border-amber-500 rounded-xl px-3.5 py-2.5 text-sm outline-none transition">
+        </div>
+        <button type="submit"
+                class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-sm shadow-lg shadow-amber-500/20 active:scale-[0.99] transition">
+            Kirish
+        </button>
+    </form>
 
-        <p class="text-center text-xs text-zinc-400 pt-1">
-            Akkauntingiz yo‘qmi?
-            <a href="{% url 'royxatdan_otish' %}{% if next %}?next={{ next }}{% endif %}" class="text-amber-400 hover:underline font-semibold">Ro‘yxatdan o‘tish</a>
-        </p>
-    </div>
+    <p class="text-center text-xs text-zinc-400 pt-1">
+        Akkauntingiz yo‘qmi?
+        <a href="{% url 'royxatdan_otish' %}{% if next %}?next={{ next }}{% endif %}"
+           class="text-amber-400 hover:underline font-semibold">Ro‘yxatdan o‘tish</a>
+    </p>
+</div>
 </body>
 </html>
