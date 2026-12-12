@@ -43,7 +43,7 @@ class TelegramBotTests(TestCase):
 
         self.assertEqual(
             telegram_bot.telefon_tozalash("998901234567"),
-            "git sattus",
+            "998901234567",
         )
 
         self.assertEqual(

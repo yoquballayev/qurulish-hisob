@@ -18,6 +18,12 @@ RUN pip install --no-cache-dir --upgrade pip \
 
 COPY . .
 
+RUN useradd --create-home --uid 1000 app \
+    && mkdir -p /app/staticfiles \
+    && chown -R app:app /app
+
+USER app
+
 EXPOSE 8000
 
 CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000"]
