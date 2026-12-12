@@ -1,0 +1,102 @@
+﻿services:
+  # PostgreSQL ma'lumotlar bazasi
+  db:
+    image: postgres:19.0-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: qurilish_hisob
+      POSTGRES_USER: qurilish_user
+      POSTGRES_PASSWORD: ${DOCKER_POSTGRES_PASSWORD:? .env faylida DOCKER_POSTGRES_PASSWORD kerak}
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U qurilish_user -d qurilish_hisob"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Redis cache
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Migratsiya va static fayllar
+  migrate:
+    build: .
+    restart: "no"
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: "postgresql://qurilish_user:${DOCKER_POSTGRES_PASSWORD}@db:5432/qurilish_hisob"
+      REDIS_URL: "redis://redis:6379/0"
+      DEBUG: "False"
+      ALLOWED_HOSTS: "localhost,127.0.0.1"
+      SECURE_SSL_REDIRECT: "False"
+    command: >
+      sh -c "python manage.py migrate --noinput &&
+             python manage.py collectstatic --noinput"
+    volumes:
+      - staticfiles_data:/app/staticfiles
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # Django web server
+  web:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: "postgresql://qurilish_user:${DOCKER_POSTGRES_PASSWORD}@db:5432/qurilish_hisob"
+      REDIS_URL: "redis://redis:6379/0"
+      DEBUG: "False"
+      ALLOWED_HOSTS: "localhost,127.0.0.1"
+      CSRF_TRUSTED_ORIGINS: "http://localhost:8001,http://127.0.0.1:8001"
+      SECURE_SSL_REDIRECT: "False"
+    command:
+      - gunicorn
+      - config.wsgi:application
+      - --bind
+      - 0.0.0.0:8000
+      - --workers
+      - "2"
+    ports:
+      - "127.0.0.1:8001:8000"
+    volumes:
+      - staticfiles_data:/app/staticfiles
+      - media_data:/app/media
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # Telegram bot
+  bot:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: "postgresql://qurilish_user:${DOCKER_POSTGRES_PASSWORD}@db:5432/qurilish_hisob"
+      REDIS_URL: "redis://redis:6379/0"
+      DEBUG: "False"
+    command: ["python", "bot.py"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  postgres_data:
+  redis_data:
+  staticfiles_data:
+  media_data:

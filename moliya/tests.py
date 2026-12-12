@@ -666,3 +666,1260 @@ class QurilishHisobFullTest(TestCase):
                 rol="usta",
             ).exists()
         )
+
+    def test_17_profil_sahifasi_va_login_himoyasi(self):
+        # Login qilgan foydalanuvchi profilni ochishi mumkin
+        self.client.force_login(self.ega)
+
+        response = self.client.get(reverse("profil"))
+        self.assertEqual(response.status_code, 200)
+
+        # Login qilmagan foydalanuvchi profilga kira olmasligi kerak
+        self.client.logout()
+
+        response = self.client.get(reverse("profil"))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("kirish"), response.url)
+
+    def test_18_profil_ismni_ozgartirish(self):
+        self.client.force_login(self.ega)
+
+        # Ismni muvaffaqiyatli o'zgartirish
+        response = self.client.post(
+            reverse("profil"),
+            {
+                "amal": "ism",
+                "ism": "Yangi Prorab",
+            },
+        )
+
+        self.assertRedirects(response, reverse("profil"))
+
+        self.ega.refresh_from_db()
+        self.assertEqual(self.ega.first_name, "Yangi Prorab")
+
+        # Bo'sh ism yuborilsa, eski ism saqlanishi kerak
+        response = self.client.post(
+            reverse("profil"),
+            {
+                "amal": "ism",
+                "ism": "   ",
+            },
+        )
+
+        self.assertRedirects(response, reverse("profil"))
+
+        self.ega.refresh_from_db()
+        self.assertEqual(self.ega.first_name, "Yangi Prorab")
+
+    def test_19_profil_parolni_ozgartirish(self):
+        self.client.force_login(self.ega)
+
+        # Eski parol noto'g'ri bo'lsa, parol o'zgarmasligi kerak
+        response = self.client.post(
+            reverse("profil"),
+            {
+                "amal": "parol",
+                "eski_parol": "notogri_parol",
+                "yangi_parol": "Yangi123",
+            },
+        )
+
+        self.assertRedirects(response, reverse("profil"))
+
+        self.ega.refresh_from_db()
+        self.assertTrue(self.ega.check_password("password123"))
+        self.assertFalse(self.ega.check_password("Yangi123"))
+
+        # Yangi parol 6 belgidan qisqa bo'lsa, rad etilishi kerak
+        response = self.client.post(
+            reverse("profil"),
+            {
+                "amal": "parol",
+                "eski_parol": "password123",
+                "yangi_parol": "123",
+            },
+        )
+
+        self.assertRedirects(response, reverse("profil"))
+
+        self.ega.refresh_from_db()
+        self.assertTrue(self.ega.check_password("password123"))
+
+        # To'g'ri eski parol va yangi parol bilan o'zgartirish
+        response = self.client.post(
+            reverse("profil"),
+            {
+                "amal": "parol",
+                "eski_parol": "password123",
+                "yangi_parol": "Yangi123",
+            },
+        )
+
+        self.assertRedirects(response, reverse("profil"))
+
+        self.ega.refresh_from_db()
+        self.assertTrue(self.ega.check_password("Yangi123"))
+        self.assertFalse(self.ega.check_password("password123"))
+
+        # Parol o'zgargandan keyin foydalanuvchi login holatida qolishi kerak
+        self.assertIn("_auth_user_id", self.client.session)
+
+        # Yangi parol bilan qayta login qilish ham ishlashi kerak
+        yangi_client = Client()
+        login_ok = yangi_client.login(
+            username=self.ega.username,
+            password="Yangi123",
+        )
+        self.assertTrue(login_ok)
+
+    def test_20_sozlamalar_sahifasi_va_login_himoyasi(self):
+        self.client.force_login(self.ega)
+
+        # Sozlamalar sahifasi ochilishi kerak
+        response = self.client.get(reverse("sozlamalar"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("kategoriyalar", response.context)
+
+        # Foydalanuvchi faqat o'z kategoriyalarini ko'rishi kerak
+        self.assertEqual(
+            list(response.context["kategoriyalar"]),
+            [self.kategoriya],
+        )
+
+        # Login qilmagan foydalanuvchi sozlamalarga kira olmasligi kerak
+        self.client.logout()
+
+        response = self.client.get(reverse("sozlamalar"))
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("kirish"), response.url)
+
+    def test_21_kategoriya_yaratish_va_takrorlanishni_oldini_olish(self):
+        self.client.force_login(self.ega)
+
+        boshlangich_soni = Kategoriya.objects.filter(
+            ega=self.ega
+        ).count()
+
+        # Yangi kategoriya yaratish
+        response = self.client.post(
+            reverse("sozlamalar"),
+            {
+                "nomi": "Elektr jihozlari",
+            },
+        )
+
+        self.assertRedirects(response, reverse("sozlamalar"))
+
+        self.assertTrue(
+            Kategoriya.objects.filter(
+                ega=self.ega,
+                nomi="Elektr jihozlari",
+            ).exists()
+        )
+
+        self.assertEqual(
+            Kategoriya.objects.filter(ega=self.ega).count(),
+            boshlangich_soni + 1,
+        )
+
+        # Bir xil kategoriya qayta yuborilsa, dublikat yaratilmasligi kerak
+        response = self.client.post(
+            reverse("sozlamalar"),
+            {
+                "nomi": "Elektr jihozlari",
+            },
+        )
+
+        self.assertRedirects(response, reverse("sozlamalar"))
+
+        self.assertEqual(
+            Kategoriya.objects.filter(
+                ega=self.ega,
+                nomi="Elektr jihozlari",
+            ).count(),
+            1,
+        )
+
+        # Bo'sh kategoriya nomi qabul qilinmasligi kerak
+        response = self.client.post(
+            reverse("sozlamalar"),
+            {
+                "nomi": "   ",
+            },
+        )
+
+        self.assertRedirects(response, reverse("sozlamalar"))
+
+        self.assertFalse(
+            Kategoriya.objects.filter(
+                ega=self.ega,
+                nomi="",
+            ).exists()
+        )
+
+    def test_22_kategoriya_faqat_egasi_tomonidan_ochiriladi(self):
+        self.client.force_login(self.ega)
+
+        kategoriya = Kategoriya.objects.create(
+            ega=self.ega,
+            nomi="O'chiriladigan kategoriya",
+        )
+
+        # GET orqali kategoriya o'chirilmasligi kerak
+        response = self.client.get(
+            reverse("kategoriya_ochirish", args=[kategoriya.id])
+        )
+
+        self.assertRedirects(response, reverse("sozlamalar"))
+        self.assertTrue(
+            Kategoriya.objects.filter(pk=kategoriya.pk).exists()
+        )
+
+        # POST orqali kategoriya o'chirilishi kerak
+        response = self.client.post(
+            reverse("kategoriya_ochirish", args=[kategoriya.id])
+        )
+
+        self.assertRedirects(response, reverse("sozlamalar"))
+        self.assertFalse(
+            Kategoriya.objects.filter(pk=kategoriya.pk).exists()
+        )
+
+    def test_23_begona_foydalanuvchi_kategoriyani_ochira_olmaydi(self):
+        # Kategoriya egasiga tegishli
+        kategoriya = Kategoriya.objects.create(
+            ega=self.ega,
+            nomi="Shaxsiy kategoriya",
+        )
+
+        # Boshqa foydalanuvchi kategoriya o'chirishga urinadi
+        self.client.force_login(self.begona)
+
+        response = self.client.post(
+            reverse("kategoriya_ochirish", args=[kategoriya.id])
+        )
+
+        # Faqat egasiga tegishli kategoriya topilishi kerak.
+        self.assertEqual(response.status_code, 404)
+
+        # Kategoriya o'chirilmagan bo'lishi kerak
+        self.assertTrue(
+            Kategoriya.objects.filter(pk=kategoriya.pk).exists()
+        )
+
+
+    def test_24_dashboard_faol_va_tugagan_filtrlari(self):
+        tugagan = Obyekt.objects.create(
+            nomi="Tugagan obyekt",
+            ega=self.ega,
+            faolmi=False,
+        )
+
+        self.client.force_login(self.ega)
+
+        # Barcha obyektlar
+        response = self.client.get(reverse("dashboard"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["barchasi_soni"], 2)
+        self.assertEqual(response.context["faol_soni"], 1)
+        self.assertEqual(response.context["tugagan_soni"], 1)
+
+        # Faqat faol obyektlar
+        response = self.client.get(
+            reverse("dashboard"),
+            {"holat": "faol"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["holat"], "faol")
+
+        faol_ids = [
+            item["obyekt"].id
+            for item in response.context["obyekt_royxat"]
+        ]
+
+        self.assertEqual(faol_ids, [self.obyekt.id])
+
+        # Faqat tugagan obyektlar
+        response = self.client.get(
+            reverse("dashboard"),
+            {"holat": "tugagan"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["holat"], "tugagan")
+
+        tugagan_ids = [
+            item["obyekt"].id
+            for item in response.context["obyekt_royxat"]
+        ]
+
+        self.assertEqual(tugagan_ids, [tugagan.id])
+
+
+    def test_25_obyekt_yaratish_va_egasiga_ruxsat_berish(self):
+        self.client.force_login(self.ega)
+
+        boshlangich_soni = Obyekt.objects.count()
+
+        response = self.client.post(
+            reverse("obyekt_qoshish"),
+            {"nomi": "Yangi qurilish obyekti"},
+        )
+
+        self.assertRedirects(response, reverse("dashboard"))
+
+        obyekt = Obyekt.objects.get(
+            nomi="Yangi qurilish obyekti",
+            ega=self.ega,
+        )
+
+        self.assertEqual(Obyekt.objects.count(), boshlangich_soni + 1)
+
+        azo = ObyektAzosi.objects.get(
+            obyekt=obyekt,
+            foydalanuvchi=self.ega,
+        )
+
+        self.assertEqual(azo.rol, "egasi")
+        self.assertTrue(azo.xarajat_korish)
+        self.assertTrue(azo.avans_korish)
+        self.assertTrue(azo.xarajat_qoshish)
+        self.assertTrue(azo.avans_qoshish)
+        self.assertTrue(azo.tahrirlash)
+        self.assertTrue(azo.excel_yuklash)
+
+        # Bo'sh nom bilan obyekt yaratilmasligi kerak
+        response = self.client.post(
+            reverse("obyekt_qoshish"),
+            {"nomi": "   "},
+        )
+
+        self.assertRedirects(response, reverse("dashboard"))
+        self.assertEqual(Obyekt.objects.count(), boshlangich_soni + 1)
+
+
+    def test_26_obyekt_holatini_faqat_egasi_ozgartiradi(self):
+        self.client.force_login(self.ega)
+
+        # GET holatni o'zgartirmasligi kerak
+        response = self.client.get(
+            reverse("obyekt_holat_ozgartir", args=[self.obyekt.id])
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("obyekt_detail", args=[self.obyekt.id]),
+        )
+
+        self.obyekt.refresh_from_db()
+        self.assertTrue(self.obyekt.faolmi)
+
+        # Birinchi POST faol obyektni tugatadi
+        response = self.client.post(
+            reverse("obyekt_holat_ozgartir", args=[self.obyekt.id])
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("obyekt_detail", args=[self.obyekt.id]),
+        )
+
+        self.obyekt.refresh_from_db()
+        self.assertFalse(self.obyekt.faolmi)
+
+        # Ikkinchi POST qayta faollashtiradi
+        self.client.post(
+            reverse("obyekt_holat_ozgartir", args=[self.obyekt.id])
+        )
+
+        self.obyekt.refresh_from_db()
+        self.assertTrue(self.obyekt.faolmi)
+
+        # Usta obyekt holatini o'zgartira olmasligi kerak
+        self.client.force_login(self.usta)
+
+        response = self.client.post(
+            reverse("obyekt_holat_ozgartir", args=[self.obyekt.id])
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+        self.obyekt.refresh_from_db()
+        self.assertTrue(self.obyekt.faolmi)
+
+
+    def test_27_azo_qoshish_va_takroriy_azolikni_oldini_olish(self):
+        self.client.force_login(self.ega)
+
+        # Begona foydalanuvchini usta sifatida qo'shish
+        response = self.client.post(
+            reverse("azo_qoshish", args=[self.obyekt.id]),
+            {
+                "telefon": "+998 90 000 11 22",
+                "rol": "usta",
+            },
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("obyekt_detail", args=[self.obyekt.id]),
+        )
+
+        azo = ObyektAzosi.objects.get(
+            obyekt=self.obyekt,
+            foydalanuvchi=self.begona,
+        )
+
+        self.assertEqual(azo.rol, "usta")
+        self.assertTrue(azo.xarajat_qoshish)
+        self.assertFalse(azo.avans_qoshish)
+        self.assertFalse(azo.tahrirlash)
+
+        # Takroran qo'shishga urinish yangi a'zolik yaratmasligi kerak
+        response = self.client.post(
+            reverse("azo_qoshish", args=[self.obyekt.id]),
+            {
+                "telefon": self.begona.username,
+                "rol": "klient",
+            },
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("obyekt_detail", args=[self.obyekt.id]),
+        )
+
+        self.assertEqual(
+            ObyektAzosi.objects.filter(
+                obyekt=self.obyekt,
+                foydalanuvchi=self.begona,
+            ).count(),
+            1,
+        )
+
+        # Oldingi rol o'zgarmasligi kerak
+        azo.refresh_from_db()
+        self.assertEqual(azo.rol, "usta")
+
+        # Ro'yxatdan o'tmagan foydalanuvchini qo'shib bo'lmaydi
+        response = self.client.post(
+            reverse("azo_qoshish", args=[self.obyekt.id]),
+            {
+                "telefon": "999999999",
+                "rol": "klient",
+            },
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("obyekt_detail", args=[self.obyekt.id]),
+        )
+
+        self.assertFalse(
+            User.objects.filter(username="999999999").exists()
+        )
+
+
+    def test_28_azo_ruxsatlarini_faqat_ega_ozgartiradi(self):
+        self.client.force_login(self.ega)
+
+        azo = ObyektAzosi.objects.get(
+            obyekt=self.obyekt,
+            foydalanuvchi=self.usta,
+        )
+
+        response = self.client.post(
+            reverse("azo_ruxsat_ozgartir", args=[azo.id]),
+            {
+                "xarajat_korish": "on",
+                "tahrirlash": "on",
+            },
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("obyekt_detail", args=[self.obyekt.id]),
+        )
+
+        azo.refresh_from_db()
+
+        self.assertTrue(azo.xarajat_korish)
+        self.assertFalse(azo.avans_korish)
+        self.assertFalse(azo.xarajat_qoshish)
+        self.assertFalse(azo.avans_qoshish)
+        self.assertTrue(azo.tahrirlash)
+        self.assertFalse(azo.excel_yuklash)
+
+        # Obyekt egasining o'z ruxsatlari o'zgartirilmasligi kerak
+        ega_azo = ObyektAzosi.objects.get(
+            obyekt=self.obyekt,
+            foydalanuvchi=self.ega,
+        )
+
+        self.client.post(
+            reverse("azo_ruxsat_ozgartir", args=[ega_azo.id]),
+            {},
+        )
+
+        ega_azo.refresh_from_db()
+
+        self.assertTrue(ega_azo.xarajat_qoshish)
+        self.assertTrue(ega_azo.avans_qoshish)
+        self.assertTrue(ega_azo.tahrirlash)
+        self.assertTrue(ega_azo.excel_yuklash)
+
+        # Usta boshqa a'zoning ruxsatini o'zgartira olmasligi kerak
+        klient_azo = ObyektAzosi.objects.get(
+            obyekt=self.obyekt,
+            foydalanuvchi=self.klient,
+        )
+
+        self.client.force_login(self.usta)
+
+        response = self.client.post(
+            reverse("azo_ruxsat_ozgartir", args=[klient_azo.id]),
+            {"tahrirlash": "on"},
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+        klient_azo.refresh_from_db()
+        self.assertFalse(klient_azo.tahrirlash)
+
+
+    def test_29_azo_ochirish_va_egani_himoyalash(self):
+        self.client.force_login(self.ega)
+
+        usta_azo = ObyektAzosi.objects.get(
+            obyekt=self.obyekt,
+            foydalanuvchi=self.usta,
+        )
+
+        # GET orqali a'zo o'chirilmasligi kerak
+        response = self.client.get(
+            reverse("azo_ochirish", args=[usta_azo.id])
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("obyekt_detail", args=[self.obyekt.id]),
+        )
+
+        self.assertTrue(
+            ObyektAzosi.objects.filter(pk=usta_azo.pk).exists()
+        )
+
+        # POST orqali a'zoni o'chirish
+        response = self.client.post(
+            reverse("azo_ochirish", args=[usta_azo.id])
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("obyekt_detail", args=[self.obyekt.id]),
+        )
+
+        self.assertFalse(
+            ObyektAzosi.objects.filter(pk=usta_azo.pk).exists()
+        )
+
+        # Obyekt egasining a'zoligini o'chirib bo'lmasligi kerak
+        ega_azo = ObyektAzosi.objects.get(
+            obyekt=self.obyekt,
+            foydalanuvchi=self.ega,
+        )
+
+        response = self.client.post(
+            reverse("azo_ochirish", args=[ega_azo.id])
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("obyekt_detail", args=[self.obyekt.id]),
+        )
+
+        self.assertTrue(
+            ObyektAzosi.objects.filter(pk=ega_azo.pk).exists()
+        )
+
+        # Usta klientni o'chirishga urinsa, ruxsat berilmasligi kerak
+        klient_azo = ObyektAzosi.objects.get(
+            obyekt=self.obyekt,
+            foydalanuvchi=self.klient,
+        )
+
+        self.client.force_login(self.usta)
+
+        response = self.client.post(
+            reverse("azo_ochirish", args=[klient_azo.id])
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+        self.assertTrue(
+            ObyektAzosi.objects.filter(pk=klient_azo.pk).exists()
+        )
+
+
+    def test_30_avans_ochirish_va_log(self):
+        avans = Avans.objects.create(
+            obyekt=self.obyekt,
+            summa=Decimal("750000"),
+            valyuta="UZS",
+            kiritgan_xodim=self.ega,
+        )
+
+        self.client.force_login(self.ega)
+
+        # GET orqali o'chirilmasligi kerak
+        response = self.client.get(
+            reverse("avans_ochirish", args=[avans.id])
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(Avans.objects.filter(pk=avans.id).exists())
+
+        # POST orqali o'chirilishi kerak
+        response = self.client.post(
+            reverse("avans_ochirish", args=[avans.id])
+        )
+        self.assertRedirects(
+            response,
+            reverse("obyekt_detail", args=[self.obyekt.id]),
+        )
+
+        self.assertFalse(Avans.objects.filter(pk=avans.id).exists())
+
+        self.assertTrue(
+            AmalLogi.objects.filter(
+                obyekt=self.obyekt,
+                foydalanuvchi=self.ega,
+                amal_turi="Avans o‘chirildi",
+            ).exists()
+        )
+
+    def test_31_usta_avansni_ochira_olmaydi(self):
+        avans = Avans.objects.create(
+            obyekt=self.obyekt,
+            summa=Decimal("500000"),
+            valyuta="UZS",
+            kiritgan_xodim=self.ega,
+        )
+
+        self.client.force_login(self.usta)
+
+        response = self.client.post(
+            reverse("avans_ochirish", args=[avans.id])
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertTrue(Avans.objects.filter(pk=avans.id).exists())
+
+        self.assertFalse(
+            AmalLogi.objects.filter(
+                obyekt=self.obyekt,
+                amal_turi="Avans o‘chirildi",
+            ).exists()
+        )
+
+    def test_32_xarajat_bosh_qatorlar_va_default_qiymatlar(self):
+        self.client.force_login(self.ega)
+
+        response = self.client.post(
+            reverse("xarajat_qoshish"),
+            {
+                "obyekt": self.obyekt.id,
+                "mahsulot_nomi[]": ["   ", " Qum "],
+            },
+            HTTP_REFERER=f"http://testserver{reverse('obyekt_detail', args=[self.obyekt.id])}",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            302,
+        )
+
+        self.assertRedirects(
+            response,
+            f"http://testserver{reverse('obyekt_detail', args=[self.obyekt.id])}",
+        )
+
+
+        # Bo'sh mahsulot qatori o'tkazib yuborilishi kerak
+        self.assertEqual(
+            Xarajat.objects.filter(obyekt=self.obyekt).count(),
+            1,
+        )
+
+        xarajat = Xarajat.objects.get(obyekt=self.obyekt)
+
+        self.assertEqual(xarajat.mahsulot_nomi, "Qum")
+        self.assertEqual(xarajat.miqdor, Decimal("1"))
+        self.assertEqual(xarajat.birlik, "dona")
+        self.assertEqual(xarajat.dona_narxi, Decimal("0"))
+        self.assertEqual(xarajat.jami_uzs, Decimal("0"))
+
+        self.assertTrue(
+            AmalLogi.objects.filter(
+                obyekt=self.obyekt,
+                amal_turi="Xarajat qo‘shildi",
+            ).exists()
+        )
+
+    def test_33_xarajat_tahrirlash_get_va_ruxsat_himoyasi(self):
+        xarajat = Xarajat.objects.create(
+            obyekt=self.obyekt,
+            mahsulot_nomi="Sement",
+            miqdor=Decimal("10"),
+            dona_narxi=Decimal("50000"),
+            kiritgan_xodim=self.ega,
+        )
+
+        self.client.force_login(self.ega)
+
+        # GET orqali tahrirlash bajarilmasligi kerak
+        response = self.client.get(
+            reverse("xarajat_tahrirlash", args=[xarajat.id])
+        )
+
+        self.assertEqual(response.status_code, 302)
+
+        xarajat.refresh_from_db()
+        self.assertEqual(xarajat.mahsulot_nomi, "Sement")
+
+        # Usta tahrirlashga haqli emas
+        self.client.force_login(self.usta)
+
+        response = self.client.post(
+            reverse("xarajat_tahrirlash", args=[xarajat.id]),
+            {
+                "mahsulot_nomi": "Yangi sement",
+                "miqdor": "5",
+                "dona_narxi": "60000",
+            },
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+        xarajat.refresh_from_db()
+        self.assertEqual(xarajat.mahsulot_nomi, "Sement")
+
+    def test_34_avans_tahrirlash_va_valyuta_kursi(self):
+        avans = Avans.objects.create(
+            obyekt=self.obyekt,
+            summa=Decimal("100"),
+            valyuta="USD",
+            kurs=Decimal("12000"),
+            kiritgan_xodim=self.ega,
+        )
+
+        self.client.force_login(self.ega)
+
+        # GET orqali ma'lumot o'zgarmasligi kerak
+        response = self.client.get(
+            reverse("avans_tahrirlash", args=[avans.id])
+        )
+
+        self.assertEqual(response.status_code, 302)
+
+        avans.refresh_from_db()
+        self.assertEqual(avans.summa_uzs, Decimal("1200000"))
+
+        # Dollar kursini yangilash
+        response = self.client.post(
+            reverse("avans_tahrirlash", args=[avans.id]),
+            {
+                "summa": "200",
+                "valyuta": "USD",
+                "kurs": "13000",
+                "izoh": "Yangi kurs",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+
+        avans.refresh_from_db()
+
+        self.assertEqual(avans.summa, Decimal("200"))
+        self.assertEqual(avans.kurs, Decimal("13000"))
+        self.assertEqual(avans.summa_uzs, Decimal("2600000"))
+
+        self.assertTrue(
+            AmalLogi.objects.filter(
+                obyekt=self.obyekt,
+                amal_turi="Avans o‘zgartirildi",
+            ).exists()
+        )
+
+        # Usta avansni tahrirlay olmasligi kerak
+        self.client.force_login(self.usta)
+
+        response = self.client.post(
+            reverse("avans_tahrirlash", args=[avans.id]),
+            {
+                "summa": "999",
+                "valyuta": "UZS",
+            },
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_35_obyekt_ochirish_get_va_ruxsat_himoyasi(self):
+        self.client.force_login(self.ega)
+
+        # GET obyektni o'chirmasligi kerak
+        response = self.client.get(
+            reverse("obyekt_ochirish", args=[self.obyekt.id])
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("obyekt_detail", args=[self.obyekt.id]),
+        )
+
+        self.assertTrue(
+            Obyekt.objects.filter(pk=self.obyekt.id).exists()
+        )
+
+        # Usta obyektni o'chira olmaydi
+        self.client.force_login(self.usta)
+
+        response = self.client.post(
+            reverse("obyekt_ochirish", args=[self.obyekt.id])
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+        self.assertTrue(
+            Obyekt.objects.filter(pk=self.obyekt.id).exists()
+        )
+
+    def test_36_taklif_yaratish_get_invalid_rol_va_ruxsat(self):
+        self.client.force_login(self.ega)
+
+        boshlangich = TaklifHavolasi.objects.filter(
+            obyekt=self.obyekt
+        ).count()
+
+        # GET taklif yaratmasligi kerak
+        response = self.client.get(
+            reverse("taklif_yaratish", args=[self.obyekt.id])
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            TaklifHavolasi.objects.filter(obyekt=self.obyekt).count(),
+            boshlangich,
+        )
+
+        # Noto'g'ri rol yuborilsa klient berilishi kerak
+        response = self.client.post(
+            reverse("taklif_yaratish", args=[self.obyekt.id]),
+            {"rol": "noto'g'ri_rol"},
+        )
+
+        self.assertEqual(response.status_code, 302)
+
+        taklif = TaklifHavolasi.objects.get(
+            obyekt=self.obyekt
+        )
+
+        self.assertEqual(taklif.rol, "klient")
+        self.assertTrue(taklif.yaroqlimi)
+
+        # Usta taklif yarata olmaydi
+        self.client.force_login(self.usta)
+
+        response = self.client.post(
+            reverse("taklif_yaratish", args=[self.obyekt.id]),
+            {"rol": "usta"},
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+        self.assertEqual(
+            TaklifHavolasi.objects.filter(obyekt=self.obyekt).count(),
+            1,
+        )
+
+    def test_37_taklif_eskirgan_begona_va_oldin_azo_bolgan_user(self):
+        self.client.force_login(self.begona)
+
+        # Mavjud bo'lmagan token
+        response = self.client.post(
+            reverse("taklif_qabul_qilish", args=["mavjud-emas-token"])
+        )
+
+        self.assertRedirects(response, reverse("dashboard"))
+
+        # Muddati tugagan taklif
+        eski_taklif = TaklifHavolasi.objects.create(
+            obyekt=self.obyekt,
+            yaratgan=self.ega,
+            rol="usta",
+            tugash_vaqti=timezone.now() - timedelta(minutes=10),
+        )
+
+        response = self.client.post(
+            reverse("taklif_qabul_qilish", args=[eski_taklif.token])
+        )
+
+        self.assertRedirects(response, reverse("dashboard"))
+
+        self.assertFalse(
+            ObyektAzosi.objects.filter(
+                obyekt=self.obyekt,
+                foydalanuvchi=self.begona,
+            ).exists()
+        )
+
+        # Egasi o'ziga kelgan taklifni qabul qilsa
+        ega_taklif = TaklifHavolasi.objects.create(
+            obyekt=self.obyekt,
+            yaratgan=self.ega,
+            rol="usta",
+        )
+
+        self.client.force_login(self.ega)
+
+        response = self.client.post(
+            reverse("taklif_qabul_qilish", args=[ega_taklif.token])
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("obyekt_detail", args=[self.obyekt.id]),
+        )
+
+        ega_taklif.refresh_from_db()
+        self.assertTrue(ega_taklif.ishlatilgan)
+
+        # Allaqachon a'zo bo'lgan foydalanuvchi taklifni qabul qilsa
+        mavjud_taklif = TaklifHavolasi.objects.create(
+            obyekt=self.obyekt,
+            yaratgan=self.ega,
+            rol="klient",
+        )
+
+        self.client.force_login(self.usta)
+
+        response = self.client.post(
+            reverse("taklif_qabul_qilish", args=[mavjud_taklif.token])
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("obyekt_detail", args=[self.obyekt.id]),
+        )
+
+        mavjud_taklif.refresh_from_db()
+        self.assertTrue(mavjud_taklif.ishlatilgan)
+
+        azo = ObyektAzosi.objects.get(
+            obyekt=self.obyekt,
+            foydalanuvchi=self.usta,
+        )
+
+        # Oldingi roli saqlanishi kerak
+        self.assertEqual(azo.rol, "usta")
+
+    def test_38_royxatdan_otish_noto_gri_malumotlar(self):
+        url = reverse("royxatdan_otish")
+
+        # Bo'sh maydonlar
+        response = self.client.post(
+            url,
+            {
+                "ism": "",
+                "telefon": "",
+                "otp_kod": "",
+                "parol": "",
+                "parol2": "",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+
+        # Noto'g'ri telefon
+        response = self.client.post(
+            url,
+            {
+                "ism": "Test",
+                "telefon": "12345678",
+                "otp_kod": "123456",
+                "parol": "secret123",
+                "parol2": "secret123",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+
+        # Qisqa parol
+        response = self.client.post(
+            url,
+            {
+                "ism": "Test",
+                "telefon": "998909111222",
+                "otp_kod": "123456",
+                "parol": "123",
+                "parol2": "123",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+
+        # Mos kelmaydigan parollar
+        response = self.client.post(
+            url,
+            {
+                "ism": "Test",
+                "telefon": "998909111222",
+                "otp_kod": "123456",
+                "parol": "secret123",
+                "parol2": "secret456",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+
+        # Mavjud telefon raqami
+        response = self.client.post(
+            url,
+            {
+                "ism": "Test",
+                "telefon": self.ega.username,
+                "otp_kod": "123456",
+                "parol": "secret123",
+                "parol2": "secret123",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+
+        # Noto'g'ri OTP
+        response = self.client.post(
+            url,
+            {
+                "ism": "Test",
+                "telefon": "998909111222",
+                "otp_kod": "000000",
+                "parol": "secret123",
+                "parol2": "secret123",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+
+        self.assertFalse(
+            User.objects.filter(username="998909111222").exists()
+        )
+
+    def test_39_login_noto_gri_parol_va_authenticated_redirect(self):
+        url = reverse("kirish")
+
+        # Login sahifasi
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+
+        # Noto'g'ri parol
+        response = self.client.post(
+            url,
+            {
+                "telefon": self.ega.username,
+                "parol": "noto'g'ri_parol",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+        # To'g'ri login qilgandan keyin login sahifasiga qayta kira olmasligi
+        self.client.force_login(self.ega)
+
+        response = self.client.get(url)
+
+        self.assertRedirects(response, reverse("dashboard"))
+
+    def test_40_excel_umumiy_hisobot_va_manfiy_qoldiq(self):
+        # Birinchi obyekt
+        Avans.objects.create(
+            obyekt=self.obyekt,
+            summa=Decimal("1000"),
+            valyuta="UZS",
+            kiritgan_xodim=self.ega,
+        )
+
+        Xarajat.objects.create(
+            obyekt=self.obyekt,
+            mahsulot_nomi="Birinchi xarajat",
+            miqdor=Decimal("1"),
+            dona_narxi=Decimal("200"),
+            kiritgan_xodim=self.ega,
+        )
+
+        # Ikkinchi obyekt
+        ikkinchi_obyekt = Obyekt.objects.create(
+            nomi="Ikkinchi qurilish",
+            ega=self.ega,
+        )
+
+        Avans.objects.create(
+            obyekt=ikkinchi_obyekt,
+            summa=Decimal("100"),
+            valyuta="UZS",
+            kiritgan_xodim=self.ega,
+        )
+
+        Xarajat.objects.create(
+            obyekt=ikkinchi_obyekt,
+            mahsulot_nomi="Ikkinchi xarajat",
+            miqdor=Decimal("1"),
+            dona_narxi=Decimal("950"),
+            kiritgan_xodim=self.ega,
+        )
+
+        # Excel'da avans o'zgarishi va o'chirilishi loglari
+        AmalLogi.objects.create(
+            obyekt=self.obyekt,
+            foydalanuvchi=self.ega,
+            amal_turi="Avans o‘zgartirildi",
+            tavsilot="1000 so'mga o'zgartirildi",
+        )
+
+        AmalLogi.objects.create(
+            obyekt=self.obyekt,
+            foydalanuvchi=self.ega,
+            amal_turi="Avans o‘chirildi",
+            tavsilot="Eski avans o'chirildi",
+        )
+
+        self.client.force_login(self.ega)
+
+        response = self.client.get(reverse("excel_export_all"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            response["Content-Type"],
+        )
+
+        self.assertIn(
+            "barcha_obyektlar_hisobot.xlsx",
+            response["Content-Disposition"],
+        )
+
+        wb = openpyxl.load_workbook(BytesIO(response.content))
+        ws = wb.active
+
+        qiymatlar = [
+            cell.value
+            for row in ws.iter_rows()
+            for cell in row
+            if cell.value is not None
+        ]
+
+        # Har ikkala obyekt ham eksport qilinishi kerak
+        self.assertIn("Birinchi xarajat", qiymatlar)
+        self.assertIn("Ikkinchi xarajat", qiymatlar)
+        self.assertIn("OBYEKT: Ikkinchi qurilish", qiymatlar)
+
+        # Ikkala obyekt uchun umumiy hisob
+        self.assertIn("BARCHA OBYEKTLAR BO‘YICHA UMUMIY JAMI", qiymatlar)
+        self.assertIn("UMUMIY YETMADI:", qiymatlar)
+
+        # Umumiy avans 1100, umumiy xarajat 1150, farq -50
+        self.assertIn(-50.0, qiymatlar)
+
+        # Avans loglari ham Excel ichiga tushishi kerak
+        self.assertTrue(
+            any(
+                "Avans o‘zgartirildi" in str(value)
+                for value in qiymatlar
+            )
+        )
+
+        self.assertTrue(
+            any(
+                "Avans o‘chirildi" in str(value)
+                for value in qiymatlar
+            )
+        )
+
+        # Birinchi obyektning musbat qoldig'i ham hisoblanishi kerak
+        self.assertIn("QOLDIQ:", qiymatlar)
+
+    def test_41_usta_excel_yuklab_olish_ruxsati_yuq(self):
+        self.client.force_login(self.usta)
+
+        response = self.client.get(
+            reverse("excel_export_obyekt", args=[self.obyekt.id])
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_42_otp_bosh_kod_va_eski_lock_tozalanishi(self):
+        telefon = "998901010101"
+        ip = "192.0.2.50"
+
+        # Bo'sh telefon yoki kod qabul qilinmasligi kerak
+        natija = otp_tekshir_va_tasdiqla("", "123456", ip)
+        self.assertEqual(natija["status"], "invalid")
+
+        natija = otp_tekshir_va_tasdiqla(telefon, "", ip)
+        self.assertEqual(natija["status"], "invalid")
+
+        phone_ip = f"{telefon}:{ip}"
+
+        phone_lock = otp_cache_key("lock:phone", phone_ip)
+        ip_lock = otp_cache_key("lock:ip", ip)
+
+        # Muddati o'tgan locklarni yaratamiz
+        eski_vaqt = timezone.now().timestamp() - 30
+
+        cache.set(phone_lock, eski_vaqt, timeout=600)
+        cache.set(ip_lock, eski_vaqt, timeout=600)
+
+        natija = otp_tekshir_va_tasdiqla(
+            telefon,
+            "000000",
+            ip,
+        )
+
+        # Eski blokirovkadan keyin OTP noto'g'ri bo'lsa,
+        # oddiy invalid holat qaytishi kerak
+        self.assertEqual(natija["status"], "invalid")
+
+        self.assertIsNone(cache.get(phone_lock))
+        self.assertIsNone(cache.get(ip_lock))
+
+    def test_43_superuser_barcha_obyektlarni_kora_oladi(self):
+        boshqa_obyekt = Obyekt.objects.create(
+            nomi="Begona foydalanuvchi obyekti",
+            ega=self.begona,
+        )
+
+        admin = User.objects.create_superuser(
+            username="998901119999",
+            password="AdminPass123",
+        )
+
+        self.client.force_login(admin)
+
+        # Superuser barcha obyektlarni ko'rishi kerak
+        response = self.client.get(reverse("dashboard"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["barchasi_soni"], 2)
+
+        obyekt_ids = [
+            item["obyekt"].id
+            for item in response.context["obyekt_royxat"]
+        ]
+
+        self.assertIn(self.obyekt.id, obyekt_ids)
+        self.assertIn(boshqa_obyekt.id, obyekt_ids)
+
+        # Boshqa foydalanuvchining obyektini ham ochishi kerak
+        response = self.client.get(
+            reverse("obyekt_detail", args=[boshqa_obyekt.id])
+        )
+
+        self.assertEqual(response.status_code, 200)
