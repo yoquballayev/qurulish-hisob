@@ -1,0 +1,22 @@
+{% extends "moliya/_base.html" %}
+{% load ui %}
+{% block body %}
+<div class="min-h-dvh flex flex-col">
+    <div class="flex justify-end p-4">{% include "moliya/_theme_toggle.html" %}</div>
+    <div class="flex-1 flex items-center justify-center px-4 pb-16">
+        <div class="w-full max-w-md text-center">
+            <div class="mx-auto size-14 rounded-2xl bg-accent-soft text-accent-fg grid place-items-center">{% block error_icon %}{% icon "triangle-alert" "size-7" %}{% endblock %}</div>
+            <p class="mt-6 text-sm font-semibold text-accent-fg num">{% block code %}{% endblock %}</p>
+            <h1 class="mt-2 text-2xl font-semibold tracking-tight">{% block heading %}{% endblock %}</h1>
+            <p class="mt-3 text-sm text-muted leading-relaxed">{% block text %}{% endblock %}</p>
+            <div class="mt-8 flex flex-col sm:flex-row justify-center gap-2">
+                {% block actions %}
+                <a href="/" class="btn btn-primary btn-lg">Bosh sahifaga qaytish</a>
+                <button type="button" onclick="history.back()" class="btn btn-secondary btn-lg">Orqaga</button>
+                {% endblock %}
+            </div>
+            <p class="mt-12 text-xs text-faint">&copy; {% now "Y" %} BOBUR'S PROJECT</p>
+        </div>
+    </div>
+</div>
+{% endblock %}

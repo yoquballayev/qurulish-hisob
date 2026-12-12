@@ -1,0 +1,28 @@
+{% extends "moliya/_base.html" %}
+{% load static ui %}
+{% block body %}
+<div class="min-h-dvh grid lg:grid-cols-2">
+    <!-- Kompyuterda: chap tomonda brend paneli -->
+    <div class="hidden lg:flex flex-col justify-between p-12 bg-[#0d0c0b] text-[#f2efea] border-r border-line">
+        <div class="flex items-center gap-3">
+            <img src="{% static 'moliya/images/boburs-project-logo.png' %}" alt="" class="size-9 rounded-full">
+            <span class="text-sm font-semibold tracking-wide">BOBUR'S PROJECT</span>
+        </div>
+        <div class="max-w-md">
+            <img src="{% static 'moliya/images/boburs-project-logo.png' %}" alt="BOBUR'S PROJECT" class="size-40 rounded-full mb-10">
+            <h2 class="text-3xl font-semibold tracking-tight leading-tight">Qurilish obyektlari hisobi — bir joyda.</h2>
+            <p class="mt-4 text-[#a39d94] leading-relaxed">Xarajatlar, avanslar va qoldiqni jamoangiz bilan birga kuzating. Har kim faqat o‘ziga ruxsat berilgan ma’lumotni ko‘radi.</p>
+        </div>
+        <p class="text-xs text-[#6f6a63]">&copy; {% now "Y" %} BOBUR'S PROJECT</p>
+    </div>
+
+    <div class="flex flex-col">
+        <div class="flex justify-end p-4">{% include "moliya/_theme_toggle.html" %}</div>
+        <div class="flex-1 flex items-center justify-center px-4 pb-12">
+            <div class="w-full max-w-sm">
+                {% block auth_content %}{% endblock %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,198 +1,147 @@
-{% load humanize static %}
-<!DOCTYPE html>
-<html lang="uz">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>BOBUR'S PROJECT — Obyektlar</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-</head>
-<body class="bg-zinc-950 text-zinc-100 min-h-screen pb-24">
+{% extends "moliya/_app.html" %}
+{% load humanize ui %}
+{% block title %}Obyektlar — BOBUR'S PROJECT{% endblock %}
 
-<!-- TEPA PANEL -->
-<header class="bg-zinc-950/95 backdrop-blur-md border-b border-zinc-800/80 sticky top-0 z-20">
-    <div class="max-w-2xl mx-auto px-4 py-3.5 flex items-center justify-between gap-3">
-        <div class="flex items-center gap-3 min-w-0">
-            <img
-                    src="{% static 'moliya/images/boburs-project-logo.png' %}"
-                    alt="BOBUR'S PROJECT"
-                    class="w-10 h-10 shrink-0 rounded-full object-cover"
-            />
-            <div class="min-w-0">
-                <h1 class="font-bold text-base leading-tight truncate">BOBUR'S PROJECT</h1>
-                <p class="text-[11px] text-zinc-400 truncate">Obyektlar boshqaruvi</p>
-            </div>
-        </div>
-
-        <a href="{% url 'excel_export_all' %}"
-           class="shrink-0 px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-semibold text-amber-400 flex items-center gap-1.5 transition">
-            <span>📥</span>
-            <span>Excel</span>
+{% block content %}
+<!-- Sarlavha -->
+<div class="flex items-start justify-between gap-4">
+    <div>
+        <h1 class="text-2xl font-semibold tracking-tight">Obyektlar</h1>
+        <p class="text-sm text-muted mt-1">Jami {{ barchasi_soni }} ta obyekt, {{ faol_soni }} tasi faol</p>
+    </div>
+    <div class="flex items-center gap-2">
+        <a href="{% url 'excel_export_all' %}" class="btn btn-secondary px-3 sm:px-4" title="Barcha obyektlarni Excelga yuklash">
+            {% icon "file-spreadsheet" "size-[18px]" %}<span class="hidden sm:inline">Excel</span>
         </a>
-    </div>
-
-    <!-- QIDIRUV VA HOLAT TABLARI -->
-    <div class="max-w-2xl mx-auto px-4 pb-3.5 space-y-3">
-        <div class="relative">
-            <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-500 text-sm">🔍</span>
-            <input type="text" id="qidiruvInput" oninput="obyektQidirish()"
-                   placeholder="Obyekt nomini qidirish..."
-                   class="w-full bg-zinc-900/90 border border-zinc-800 focus:border-amber-500/60 focus:outline-none rounded-2xl pl-9 pr-4 py-2.5 text-sm text-zinc-100 placeholder-zinc-500 transition">
-        </div>
-
-        <div class="grid grid-cols-3 gap-1.5 bg-zinc-900 p-1 rounded-2xl border border-zinc-800/80 text-xs font-semibold">
-            <a href="?holat=barchasi"
-               class="py-2 rounded-xl text-center transition {% if holat == 'barchasi' or not holat %}bg-amber-500 text-zinc-950{% else %}text-zinc-400 hover:text-zinc-200{% endif %}">
-                Barchasi ({{ barchasi_soni }})
-            </a>
-            <a href="?holat=faol"
-               class="py-2 rounded-xl text-center transition {% if holat == 'faol' %}bg-amber-500 text-zinc-950{% else %}text-zinc-400 hover:text-zinc-200{% endif %}">
-                Faol ({{ faol_soni }})
-            </a>
-            <a href="?holat=tugagan"
-               class="py-2 rounded-xl text-center transition {% if holat == 'tugagan' %}bg-amber-500 text-zinc-950{% else %}text-zinc-400 hover:text-zinc-200{% endif %}">
-                Tugagan ({{ tugagan_soni }})
-            </a>
-        </div>
-    </div>
-</header>
-
-<main class="max-w-2xl mx-auto px-4 py-4 space-y-3">
-    {% if messages %}
-        <div class="space-y-2">
-            {% for m in messages %}
-                <div class="text-xs px-4 py-3 rounded-2xl border {% if m.tags == 'error' %}bg-rose-500/10 border-rose-500/30 text-rose-300{% else %}bg-emerald-500/10 border-emerald-500/30 text-emerald-300{% endif %}">
-                    {{ m }}
-                </div>
-            {% endfor %}
-        </div>
-    {% endif %}
-
-    <!-- OBYEKTLAR RO'YXATI (TELEGRAM GURUH KARTOSHKALARI) -->
-    <div id="obyektlarRoyxati" class="space-y-2.5">
-        {% for item in obyekt_royxat %}
-            {% with ob=item.obyekt %}
-                <a href="{% url 'obyekt_detail' ob.id %}"
-                   data-nomi="{{ ob.nomi|lower }}"
-                   class="obyekt-karta block bg-zinc-900/90 hover:bg-zinc-900 border border-zinc-800/90 hover:border-zinc-700 rounded-2xl px-4 py-3.5 transition">
-                    <div class="flex items-center justify-between gap-3">
-                        <div class="flex items-center gap-3 min-w-0">
-                            <div class="w-12 h-12 shrink-0 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center font-bold text-sm">
-                                {{ ob.nomi|slice:":2"|upper }}
-                            </div>
-                            <div class="min-w-0">
-                                <div class="flex items-center gap-2">
-                                    <p class="font-bold text-[15px] text-zinc-100 truncate">{{ ob.nomi }}</p>
-                                    <span class="text-[10px] px-1.5 py-0.5 rounded-md bg-zinc-800 text-zinc-400 shrink-0">#{{ ob.id }}</span>
-                                </div>
-                                <p class="text-xs text-zinc-400 truncate mt-0.5">
-                                    {% if item.oxirgi_xarajat %}
-                                        {{ item.oxirgi_xarajat.mahsulot_nomi }} •
-                                        <span class="text-rose-400 font-medium">-{{ item.oxirgi_xarajat.jami_uzs|floatformat:0|intcomma }}</span>
-                                    {% else %}
-                                        {{ item.rol_nomi }} • Hali xarajat yo‘q
-                                    {% endif %}
-                                </p>
-                            </div>
-                        </div>
-
-                        <div class="text-right shrink-0">
-                            {% if item.avans_korish %}
-                                <p class="text-sm font-bold {% if ob.qoldiq >= 0 %}text-emerald-400{% else %}text-rose-400{% endif %}">
-                                    {{ ob.qoldiq|floatformat:0|intcomma }} so‘m
-                                </p>
-                            {% else %}
-                                <p class="text-sm font-bold text-rose-400">
-                                    -{{ ob.jami_xarajat|floatformat:0|intcomma }} so‘m
-                                </p>
-                            {% endif %}
-                            <div class="flex items-center justify-end gap-1.5 mt-1">
-                                <span class="text-[10px] text-zinc-500">{{ item.rol_nomi }}</span>
-                                <span class="w-2 h-2 rounded-full {% if ob.faolmi %}bg-emerald-400{% else %}bg-zinc-600{% endif %}"></span>
-                            </div>
-                        </div>
-                    </div>
-                </a>
-            {% endwith %}
-        {% empty %}
-            <div class="bg-zinc-900/60 border border-zinc-800/80 rounded-3xl p-10 text-center space-y-2">
-                <p class="text-sm font-semibold text-zinc-300">Hali obyektlar yo‘q</p>
-                <p class="text-xs text-zinc-500">Yangi qurilish obyektini yaratish uchun pastdagi «+ Obyekt» tugmasini
-                    bosing.</p>
-            </div>
-        {% endfor %}
-    </div>
-</main>
-
-<!-- PASTKI O'NG TUGMA: + OBYEKT -->
-<button type="button" onclick="openModal('yangiObyektModal')"
-        class="fixed bottom-20 right-4 sm:right-auto sm:left-1/2 sm:translate-x-[210px] z-20 px-4 py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-sm shadow-xl shadow-amber-500/25 flex items-center gap-1.5 transition">
-    <span class="text-base leading-none">+</span>
-    <span>Obyekt</span>
-</button>
-
-<!-- YANGI OBYEKT YARATISH MODALI -->
-<div id="yangiObyektModal"
-     class="hidden fixed inset-0 bg-black/80 backdrop-blur-xs z-50 flex items-end sm:items-center justify-center sm:p-4">
-    <div class="bg-zinc-900 border-t sm:border border-zinc-800 rounded-t-3xl sm:rounded-2xl w-full max-w-md p-5">
-        <div class="flex items-center justify-between mb-4">
-            <h3 class="font-bold text-base">Yangi obyekt yaratish</h3>
-            <button type="button" onclick="closeModal('yangiObyektModal')"
-                    class="text-zinc-400 hover:text-white text-2xl leading-none">×
-            </button>
-        </div>
-        <form method="POST" action="{% url 'obyekt_qoshish' %}" class="space-y-3.5">
-            {% csrf_token %}
-            <div>
-                <label class="block text-xs text-zinc-400 mb-1.5">Obyekt nomi</label>
-                <input type="text" name="nomi" required placeholder="Masalan: Yunusobod 4-kvartal"
-                       class="w-full bg-zinc-950 border border-zinc-800 focus:border-amber-500 focus:outline-none rounded-xl px-3.5 py-2.5 text-sm text-zinc-100">
-            </div>
-            <button type="submit"
-                    class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-sm transition">
-                Yaratish
-            </button>
-        </form>
+        <button type="button" onclick="openModal('yangiObyektModal')" class="btn btn-primary hidden md:inline-flex">
+            {% icon "plus" "size-[18px]" %}Yangi obyekt
+        </button>
     </div>
 </div>
 
-<!-- PASTKI NAVIGATSIYA PANELI -->
-<nav class="fixed bottom-0 inset-x-0 bg-zinc-950/95 backdrop-blur-md border-t border-zinc-800/90 z-30">
-    <div class="max-w-2xl mx-auto grid grid-cols-3 text-center py-2">
-        <a href="{% url 'dashboard' %}"
-           class="flex flex-col items-center gap-1 text-amber-400 text-[11px] font-semibold">
-            <span class="text-base leading-none">🏗️</span>
-            <span>Obyektlar</span>
+<!-- Qidiruv va filtr -->
+<div class="mt-6 flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between">
+    <div class="relative sm:max-w-xs w-full">
+        <span class="absolute left-3 top-1/2 -translate-y-1/2 text-faint pointer-events-none">{% icon "search" "size-4" %}</span>
+        <input type="search" id="qidiruvInput" oninput="obyektQidirish()" placeholder="Obyekt nomini qidirish..."
+               class="input pl-9" autocomplete="off">
+    </div>
+    <div class="seg self-start sm:self-auto overflow-x-auto max-w-full" role="tablist">
+        <a href="?holat=barchasi" class="seg-item" aria-selected="{% if holat == 'barchasi' or not holat %}true{% else %}false{% endif %}">
+            Barchasi <span class="text-faint num">{{ barchasi_soni }}</span>
         </a>
-        <a href="{% url 'sozlamalar' %}"
-           class="flex flex-col items-center gap-1 text-zinc-400 hover:text-zinc-200 text-[11px] font-medium transition">
-            <span class="text-base leading-none">⚙️</span>
-            <span>Sozlamalar</span>
+        <a href="?holat=faol" class="seg-item" aria-selected="{% if holat == 'faol' %}true{% else %}false{% endif %}">
+            Faol <span class="text-faint num">{{ faol_soni }}</span>
         </a>
-        <a href="{% url 'profil' %}"
-           class="flex flex-col items-center gap-1 text-zinc-400 hover:text-zinc-200 text-[11px] font-medium transition">
-            <span class="text-base leading-none">👤</span>
-            <span>Profil</span>
+        <a href="?holat=tugagan" class="seg-item" aria-selected="{% if holat == 'tugagan' %}true{% else %}false{% endif %}">
+            Tugagan <span class="text-faint num">{{ tugagan_soni }}</span>
         </a>
     </div>
-</nav>
+</div>
 
+{% include "moliya/_messages.html" with extra_class="mt-5" %}
+
+<!-- Obyektlar: telefonda 1, planshetda 2, katta ekranda 3 ustun -->
+<div id="obyektlarRoyxati" class="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+    {% for item in obyekt_royxat %}
+    {% with ob=item.obyekt %}
+    <a href="{% url 'obyekt_detail' ob.id %}" data-nomi="{{ ob.nomi|lower }}"
+       class="obyekt-karta card group flex flex-col p-4 hover:border-line-strong hover:shadow-sm transition">
+        <div class="flex items-start gap-3">
+            <div class="size-10 shrink-0 rounded-lg bg-accent-soft text-accent-fg grid place-items-center text-sm font-semibold">
+                {{ ob.nomi|slice:":2"|upper }}
+            </div>
+            <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-2">
+                    <p class="font-semibold truncate">{{ ob.nomi }}</p>
+                    <span class="text-xs text-faint num shrink-0">#{{ ob.id }}</span>
+                </div>
+                <p class="mt-0.5 flex items-center gap-1.5 text-xs text-muted">
+                    <span class="size-1.5 rounded-full {% if ob.faolmi %}bg-pos{% else %}bg-faint{% endif %}"></span>
+                    {% if ob.faolmi %}Faol{% else %}Tugagan{% endif %}
+                    <span class="text-faint">·</span>
+                    {{ item.rol_nomi }}
+                </p>
+            </div>
+            <span class="text-faint group-hover:text-fg transition-colors">{% icon "chevron-right" "size-[18px]" %}</span>
+        </div>
+
+        <p class="mt-4 text-[13px] text-muted truncate">
+            {% if item.oxirgi_xarajat %}
+                Oxirgi: {{ item.oxirgi_xarajat.mahsulot_nomi }}
+                <span class="text-neg num">−{{ item.oxirgi_xarajat.jami_uzs|floatformat:0|intcomma }}</span>
+            {% else %}
+                Hali xarajat yo‘q
+            {% endif %}
+        </p>
+
+        <div class="mt-3 pt-3 border-t border-line flex items-baseline justify-between gap-3">
+            {% if item.avans_korish %}
+                <span class="text-xs text-muted">Qoldiq</span>
+                <span class="num font-semibold {% if ob.qoldiq >= 0 %}text-pos{% else %}text-neg{% endif %}">
+                    {{ ob.qoldiq|floatformat:0|intcomma }} <span class="text-xs font-normal text-muted">so‘m</span>
+                </span>
+            {% else %}
+                <span class="text-xs text-muted">Jami xarajat</span>
+                <span class="num font-semibold text-neg">
+                    −{{ ob.jami_xarajat|floatformat:0|intcomma }} <span class="text-xs font-normal text-muted">so‘m</span>
+                </span>
+            {% endif %}
+        </div>
+    </a>
+    {% endwith %}
+    {% empty %}
+    <div class="card sm:col-span-2 xl:col-span-3 px-6 py-14 text-center">
+        <div class="mx-auto size-12 rounded-xl bg-subtle text-muted grid place-items-center">{% icon "inbox" "size-6" %}</div>
+        <p class="mt-4 font-medium">Hali obyektlar yo‘q</p>
+        <p class="mt-1 text-sm text-muted">Birinchi qurilish obyektingizni yarating.</p>
+        <button type="button" onclick="openModal('yangiObyektModal')" class="btn btn-primary mt-5">
+            {% icon "plus" "size-[18px]" %}Yangi obyekt
+        </button>
+    </div>
+    {% endfor %}
+</div>
+
+<p id="topilmadi" class="hidden mt-10 text-center text-sm text-muted">Bu nomdagi obyekt topilmadi</p>
+{% endblock %}
+
+{% block modals %}
+<!-- Telefon: pastki o'ng burchakdagi + tugma -->
+<button type="button" onclick="openModal('yangiObyektModal')" aria-label="Yangi obyekt"
+        class="md:hidden fixed right-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-30 size-14 rounded-full bg-accent text-on-accent shadow-lg grid place-items-center active:scale-95 transition">
+    {% icon "plus" "size-6" %}
+</button>
+
+<div id="yangiObyektModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="yangiObyektSarlavha">
+    <div class="modal-panel">
+        <div class="modal-head">
+            <h3 id="yangiObyektSarlavha" class="font-semibold">Yangi obyekt</h3>
+            <button type="button" onclick="closeModal('yangiObyektModal')" class="icon-btn -mr-2" aria-label="Yopish">{% icon "x" "size-5" %}</button>
+        </div>
+        <form method="POST" action="{% url 'obyekt_qoshish' %}" class="modal-body space-y-4">
+            {% csrf_token %}
+            <div>
+                <label class="label" for="obyektNomi">Obyekt nomi</label>
+                <input type="text" id="obyektNomi" name="nomi" required placeholder="Masalan: Yunusobod 4-kvartal" class="input">
+            </div>
+            <button type="submit" class="btn btn-primary btn-lg w-full">Yaratish</button>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
 <script>
-    function openModal(id) {
-        document.getElementById(id)?.classList.remove('hidden');
-    }
-
-    function closeModal(id) {
-        document.getElementById(id)?.classList.add('hidden');
-    }
-
     function obyektQidirish() {
         const soz = document.getElementById('qidiruvInput').value.trim().toLowerCase();
-        document.querySelectorAll('.obyekt-karta').forEach(karta => {
-            const nomi = karta.dataset.nomi || '';
-            karta.classList.toggle('hidden', soz !== '' && !nomi.includes(soz));
+        let korinadi = 0;
+        const kartalar = document.querySelectorAll('.obyekt-karta');
+        kartalar.forEach(karta => {
+            const mos = soz === '' || (karta.dataset.nomi || '').includes(soz);
+            karta.classList.toggle('hidden', !mos);
+            if (mos) korinadi++;
         });
+        document.getElementById('topilmadi').classList.toggle('hidden', korinadi > 0 || kartalar.length === 0);
     }
 </script>
-</body>
-</html>
+{% endblock %}

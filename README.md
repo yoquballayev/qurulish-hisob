@@ -99,6 +99,29 @@ sababli yiqiladi. Keyin:
 python manage.py test
 ```
 
+## Dizayn
+
+- Yorug‘ va qorong‘i tema (Sozlamalar → Ko‘rinish yoki yuqoridagi oy/quyosh tugmasi).
+  Tanlov brauzerda saqlanadi, standart holatda qurilma sozlamasiga moslashadi.
+- Telefon: pastki menyu va pastdan chiqadigan oynalar. Planshet: ikonkali yon menyu.
+  Kompyuter: to‘liq yon menyu va jadvallar.
+- Ikonkalar: [Lucide](https://lucide.dev) (`moliya/templatetags/ui.py`, `{% icon "nomi" %}`).
+- Shrift: Inter (serverning o‘zidan yuklanadi, tashqi CDN yo‘q).
+
+### Dizayn (CSS) ni qayta yig‘ish
+
+Tayyor CSS `moliya/static/moliya/css/app.css` repoda turadi, shuning uchun oddiy ishga
+tushirish uchun hech narsa qilish shart emas. Shablonlarda yangi Tailwind klasslari
+ishlatsangiz yoki `assets/tailwind.css` ni o‘zgartirsangiz, CSS'ni qayta yig‘ing:
+
+1. Tailwind standalone CLI'ni yuklab oling (Node.js shart emas):
+   https://github.com/tailwindlabs/tailwindcss/releases/latest
+   (Windows: `tailwindcss-windows-x64.exe`, Linux: `tailwindcss-linux-x64`).
+2. Loyiha papkasida ishga tushiring:
+   ```bash
+   tailwindcss -i assets/tailwind.css -o moliya/static/moliya/css/app.css --minify
+   ```
+
 ## Loyiha tuzilmasi
 
 ```
@@ -107,10 +130,13 @@ moliya/            Asosiy ilova: modellar, viewlar, shablonlar, testlar
   models.py        Obyekt, ObyektAzosi, Xarajat, Avans, Kategoriya, TaklifHavolasi,
                    TelegramOTP, AmalLogi
   views.py         Sahifalar, ruxsat tekshiruvi, OTP tasdiqlash, Excel eksport
-  templates/       HTML shablonlar
+  templates/       HTML shablonlar (_base, _app, _auth — umumiy qolip)
+  templatetags/    {% icon %} — Lucide ikonkalari
+  static/moliya/   CSS, JS, shrift, logotip
   tests.py         Veb qism testlari
   test_bot.py      Telegram bot testlari
 bot.py             Telegram bot (OTP kodlarini yuboradi)
+assets/            Tailwind manba CSS (ranglar, tema, komponentlar)
 deploy/            nginx konfiguratsiyasi, backup skripti, restore yo'riqnomasi
 compose.yaml       Docker xizmatlari: db, redis, migrate, web, bot
 Dockerfile         Ilova image'i (root bo'lmagan `app` foydalanuvchisi bilan)

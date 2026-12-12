@@ -1,0 +1,10 @@
+{% load ui %}{% if messages %}
+<div class="space-y-2 {{ extra_class }}" role="status">
+    {% for m in messages %}
+    <div class="alert {% if m.tags == 'error' %}alert-error{% else %}alert-success{% endif %}">
+        {% if m.tags == 'error' %}{% icon "circle-alert" "size-[18px] shrink-0 mt-px" %}{% else %}{% icon "circle-check" "size-[18px] shrink-0 mt-px" %}{% endif %}
+        <span>{{ m }}</span>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
