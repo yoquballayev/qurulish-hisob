@@ -1,14 +1,14 @@
 services:
   # PostgreSQL ma'lumotlar bazasi
   db:
-    image: postgres:17-alpine
+    image: postgres:19.0-alpine
     restart: unless-stopped
     environment:
       POSTGRES_DB: qurilish_hisob
       POSTGRES_USER: qurilish_user
       POSTGRES_PASSWORD: ${DOCKER_POSTGRES_PASSWORD:? .env faylida DOCKER_POSTGRES_PASSWORD kerak}
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U qurilish_user -d qurilish_hisob"]
       interval: 5s
