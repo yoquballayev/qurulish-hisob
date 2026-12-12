@@ -1,4 +1,5 @@
 from decimal import Decimal
+from django.conf import settings
 import secrets
 from urllib.parse import urlencode
 from datetime import timedelta
@@ -53,6 +54,15 @@ def xavfsiz_next_url(request):
         return next_url
 
     return ""
+
+
+def mijoz_ip(request):
+    """Mijoz IP manzili. Nginx orqasida X-Real-IP (nginx o'zi o'rnatadi) ishlatiladi."""
+    if getattr(settings, "TRUST_PROXY_HEADERS", False):
+        real_ip = request.META.get("HTTP_X_REAL_IP", "").strip()
+        if real_ip:
+            return real_ip
+    return request.META.get("REMOTE_ADDR", "")
 
 
 def xavfsiz_referer(request):
@@ -249,7 +259,7 @@ def royxatdan_otish_view(request):
             messages.error(request, "Bu telefon raqam allaqachon ro‘yxatdan o‘tgan.")
 
         else:
-            ip_address = request.META.get("REMOTE_ADDR", "")
+            ip_address = mijoz_ip(request)
 
             otp_natija = otp_tekshir_va_tasdiqla(
                 telefon,

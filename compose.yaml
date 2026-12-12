@@ -1,14 +1,14 @@
-﻿services:
+services:
   # PostgreSQL ma'lumotlar bazasi
   db:
-    image: postgres:19.0-alpine
+    image: postgres:17-alpine
     restart: unless-stopped
     environment:
       POSTGRES_DB: qurilish_hisob
       POSTGRES_USER: qurilish_user
       POSTGRES_PASSWORD: ${DOCKER_POSTGRES_PASSWORD:? .env faylida DOCKER_POSTGRES_PASSWORD kerak}
     volumes:
-      - postgres_data:/var/lib/postgresql
+      - postgres_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U qurilish_user -d qurilish_hisob"]
       interval: 5s
@@ -38,8 +38,6 @@
       DATABASE_URL: "postgresql://qurilish_user:${DOCKER_POSTGRES_PASSWORD}@db:5432/qurilish_hisob"
       REDIS_URL: "redis://redis:6379/0"
       DEBUG: "False"
-      ALLOWED_HOSTS: "localhost,127.0.0.1"
-      SECURE_SSL_REDIRECT: "False"
     command: >
       sh -c "python manage.py migrate --noinput &&
              python manage.py collectstatic --noinput"
@@ -61,9 +59,7 @@
       DATABASE_URL: "postgresql://qurilish_user:${DOCKER_POSTGRES_PASSWORD}@db:5432/qurilish_hisob"
       REDIS_URL: "redis://redis:6379/0"
       DEBUG: "False"
-      ALLOWED_HOSTS: "localhost,127.0.0.1"
-      CSRF_TRUSTED_ORIGINS: "http://localhost:8001,http://127.0.0.1:8001"
-      SECURE_SSL_REDIRECT: "False"
+      TRUST_PROXY_HEADERS: "True"
     command:
       - gunicorn
       - config.wsgi:application
@@ -71,11 +67,19 @@
       - 0.0.0.0:8000
       - --workers
       - "2"
+      - --timeout
+      - "60"
+      - --access-logfile
+      - "-"
     ports:
       - "127.0.0.1:8001:8000"
     volumes:
       - staticfiles_data:/app/staticfiles
-      - media_data:/app/media
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -99,4 +103,3 @@ volumes:
   postgres_data:
   redis_data:
   staticfiles_data:
-  media_data:
