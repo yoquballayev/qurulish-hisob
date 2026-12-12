@@ -10,3 +10,8 @@ media/
 .idea/
 staticfiles/
 *.log
+
+# Baza zaxiralari (shaxsiy ma'lumot) git'ga tushmasin
+backups/
+*.sql
+*.sql.gz
