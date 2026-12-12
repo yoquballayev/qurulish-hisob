@@ -1,0 +1,30 @@
+{% load static %}<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" content="#f7f6f3" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#0d0c0b" media="(prefers-color-scheme: dark)">
+    <title>{% block title %}BOBUR'S PROJECT{% endblock %}</title>
+    <link rel="icon" type="image/png" href="{% static 'moliya/images/boburs-project-logo.png' %}">
+    <link rel="preload" href="{% static 'moliya/fonts/inter-latin-wght.woff2' %}" as="font" type="font/woff2" crossorigin>
+    <script>
+        /* Tema sahifa chizilishidan oldin qo'llanadi (oq "miltillash" bo'lmasligi uchun) */
+        (function () {
+            try {
+                var t = localStorage.getItem('theme');
+                var dark = t === 'dark' || (t !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+                document.documentElement.classList.toggle('dark', dark);
+            } catch (e) {}
+        })();
+    </script>
+    <link rel="stylesheet" href="{% static 'moliya/css/app.css' %}">
+    {% block head %}{% endblock %}
+</head>
+<body class="{% block body_class %}min-h-dvh{% endblock %}">
+{% block body %}{% endblock %}
+<script src="{% static 'moliya/js/app.js' %}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

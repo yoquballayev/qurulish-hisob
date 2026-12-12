@@ -1,0 +1,70 @@
+{% extends "moliya/_base.html" %}
+{% load static ui %}
+{% block body %}
+{% with u=request.resolver_match.url_name %}
+<!-- Yon menyu: planshetda faqat ikonkalar, kompyuterda ikonka + nom -->
+<aside class="hidden md:flex fixed inset-y-0 left-0 z-30 w-[72px] lg:w-64 flex-col bg-surface border-r border-line">
+    <a href="{% url 'dashboard' %}" class="flex items-center gap-3 h-16 px-4 lg:px-5 border-b border-line">
+        <img src="{% static 'moliya/images/boburs-project-logo.png' %}" alt="" class="size-9 rounded-full shrink-0">
+        <div class="hidden lg:block min-w-0">
+            <p class="text-sm font-semibold tracking-wide truncate">BOBUR'S PROJECT</p>
+            <p class="text-xs text-muted truncate">Qurilish hisobi</p>
+        </div>
+    </a>
+    <nav class="flex-1 p-3 space-y-1">
+        <a href="{% url 'dashboard' %}" class="nav-link justify-center lg:justify-start" {% if u == 'dashboard' or u == 'obyekt_detail' %}aria-current="page"{% endif %} title="Obyektlar">
+            {% icon "building-2" "size-5 shrink-0" %}<span class="hidden lg:inline">Obyektlar</span>
+        </a>
+        <a href="{% url 'sozlamalar' %}" class="nav-link justify-center lg:justify-start" {% if u == 'sozlamalar' %}aria-current="page"{% endif %} title="Sozlamalar">
+            {% icon "settings" "size-5 shrink-0" %}<span class="hidden lg:inline">Sozlamalar</span>
+        </a>
+        <a href="{% url 'profil' %}" class="nav-link justify-center lg:justify-start" {% if u == 'profil' %}aria-current="page"{% endif %} title="Profil">
+            {% icon "user" "size-5 shrink-0" %}<span class="hidden lg:inline">Profil</span>
+        </a>
+    </nav>
+    <div class="p-3 border-t border-line space-y-1">
+        <div class="flex lg:hidden justify-center">{% include "moliya/_theme_toggle.html" %}</div>
+        <div class="hidden lg:flex items-center gap-3 px-2 py-1.5">
+            <div class="size-8 rounded-full bg-accent-soft text-accent-fg grid place-items-center text-xs font-semibold shrink-0">
+                {{ request.user.first_name|default:request.user.username|slice:":1"|upper }}
+            </div>
+            <div class="min-w-0 flex-1">
+                <p class="text-sm font-medium truncate">{{ request.user.first_name|default:"Foydalanuvchi" }}</p>
+                <p class="text-xs text-muted truncate num">+{{ request.user.username }}</p>
+            </div>
+            {% include "moliya/_theme_toggle.html" %}
+        </div>
+    </div>
+</aside>
+
+<!-- Telefon: tepa panel -->
+<header class="md:hidden sticky top-0 z-20 bg-canvas/90 backdrop-blur-sm border-b border-line">
+    <div class="h-14 px-4 flex items-center gap-3">
+        {% block mobile_bar %}
+        <img src="{% static 'moliya/images/boburs-project-logo.png' %}" alt="" class="size-8 rounded-full">
+        <span class="text-sm font-semibold tracking-wide">BOBUR'S PROJECT</span>
+        {% endblock %}
+        <div class="ml-auto flex items-center">{% include "moliya/_theme_toggle.html" %}</div>
+    </div>
+</header>
+
+<div class="md:pl-[72px] lg:pl-64">
+    <main class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-10 pt-5 md:pt-8 {% block main_pb %}pb-28 md:pb-12{% endblock %}">
+        {% block content %}{% endblock %}
+    </main>
+</div>
+
+{% block bottom_bar %}
+<!-- Telefon: pastki menyu -->
+<nav class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-surface border-t border-line pb-safe">
+    <div class="grid grid-cols-3 h-16">
+        <a href="{% url 'dashboard' %}" class="tab-link" {% if u == 'dashboard' or u == 'obyekt_detail' %}aria-current="page"{% endif %}>{% icon "building-2" "size-[22px]" %}<span>Obyektlar</span></a>
+        <a href="{% url 'sozlamalar' %}" class="tab-link" {% if u == 'sozlamalar' %}aria-current="page"{% endif %}>{% icon "settings" "size-[22px]" %}<span>Sozlamalar</span></a>
+        <a href="{% url 'profil' %}" class="tab-link" {% if u == 'profil' %}aria-current="page"{% endif %}>{% icon "user" "size-[22px]" %}<span>Profil</span></a>
+    </div>
+</nav>
+{% endblock %}
+{% endwith %}
+
+{% block modals %}{% endblock %}
+{% endblock %}

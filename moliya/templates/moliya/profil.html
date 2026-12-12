@@ -1,77 +1,63 @@
+{% extends "moliya/_app.html" %}
+{% load ui %}
+{% block title %}Profil — BOBUR'S PROJECT{% endblock %}
 
-<!DOCTYPE html>
-<html lang="uz">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Profil — BOBUR'S PROJECT</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-</head>
-<body class="bg-zinc-950 text-zinc-100 min-h-screen pb-24">
+{% block content %}
+<h1 class="text-2xl font-semibold tracking-tight">Profil</h1>
+<p class="text-sm text-muted mt-1">Shaxsiy ma’lumotlar va xavfsizlik</p>
 
-<header class="bg-zinc-950/95 border-b border-zinc-800 px-4 py-3.5">
-    <div class="max-w-2xl mx-auto font-bold text-base">Profil</div>
-</header>
+{% include "moliya/_messages.html" with extra_class="mt-5" %}
 
-<main class="max-w-2xl mx-auto px-4 py-5 space-y-4">
-    {% if messages %}
-    {% for m in messages %}
-    <div class="text-xs px-3.5 py-2.5 rounded-xl border {% if m.tags == 'error' %}bg-rose-500/10 border-rose-500/30 text-rose-300{% else %}bg-emerald-500/10 border-emerald-500/30 text-emerald-300{% endif %}">{{ m }}</div>
-    {% endfor %}
-    {% endif %}
-
-    <div class="bg-zinc-900 rounded-2xl p-5 flex items-center gap-4 border border-zinc-800">
-        <div class="w-14 h-14 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center font-black text-xl">
+<div class="mt-6 grid gap-4 lg:grid-cols-[320px_1fr] lg:items-start">
+    <div class="card p-5 flex items-center gap-4 lg:flex-col lg:text-center lg:py-8">
+        <div class="size-14 lg:size-20 rounded-full bg-accent-soft text-accent-fg grid place-items-center text-xl lg:text-3xl font-semibold shrink-0">
             {{ request.user.first_name|default:request.user.username|slice:":1"|upper }}
         </div>
-        <div>
-            <h2 class="text-lg font-bold">{{ request.user.first_name|default:"Foydalanuvchi" }}</h2>
-            <p class="text-sm text-amber-400">+{{ request.user.username }}</p>
+        <div class="min-w-0">
+            <h2 class="text-lg font-semibold truncate">{{ request.user.first_name|default:"Foydalanuvchi" }}</h2>
+            <p class="text-sm text-muted num">+{{ request.user.username }}</p>
         </div>
     </div>
 
-    <form method="POST" class="bg-zinc-900 rounded-2xl p-4 border border-zinc-800 space-y-3">
-        {% csrf_token %}
-        <input type="hidden" name="amal" value="ism">
-        <p class="text-xs font-semibold text-zinc-400">Ismni tahrirlash</p>
-        <div class="flex gap-2">
-            <input type="text" name="ism" value="{{ request.user.first_name }}" required class="flex-1 bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm">
-            <button type="submit" class="px-4 py-2 rounded-xl bg-amber-500 text-zinc-950 text-xs font-bold">Saqlash</button>
-        </div>
-    </form>
+    <div class="space-y-4">
+        <form method="POST" class="card p-5 space-y-4">
+            {% csrf_token %}
+            <input type="hidden" name="amal" value="ism">
+            <div>
+                <h3 class="font-semibold">Ism</h3>
+                <p class="text-sm text-muted mt-0.5">Boshqa a’zolarga shu ism ko‘rinadi.</p>
+            </div>
+            <div class="flex flex-col sm:flex-row gap-2">
+                <input type="text" name="ism" value="{{ request.user.first_name }}" required class="input flex-1" aria-label="Ism">
+                <button type="submit" class="btn btn-primary">Saqlash</button>
+            </div>
+        </form>
 
-    <form method="POST" class="bg-zinc-900 rounded-2xl p-4 border border-zinc-800 space-y-3">
-        {% csrf_token %}
-        <input type="hidden" name="amal" value="parol">
-        <p class="text-xs font-semibold text-zinc-400">Parolni o‘zgartirish</p>
-        <input type="password" name="eski_parol" required placeholder="Eski parol" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm">
-        <input type="password" name="yangi_parol" required minlength="6" placeholder="Yangi parol (kamida 6 belgi)" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm">
-        <button type="submit" class="w-full py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-amber-400 text-xs font-semibold">Parolni yangilash</button>
-    </form>
+        <form method="POST" class="card p-5 space-y-4">
+            {% csrf_token %}
+            <input type="hidden" name="amal" value="parol">
+            <div>
+                <h3 class="font-semibold">Parolni o‘zgartirish</h3>
+                <p class="text-sm text-muted mt-0.5">Yangi parol kamida 6 belgidan iborat bo‘lsin.</p>
+            </div>
+            <div class="grid gap-3 sm:grid-cols-2">
+                <div>
+                    <label class="label" for="eskiParol">Eski parol</label>
+                    <input type="password" id="eskiParol" name="eski_parol" required autocomplete="current-password" class="input">
+                </div>
+                <div>
+                    <label class="label" for="yangiParol">Yangi parol</label>
+                    <input type="password" id="yangiParol" name="yangi_parol" required minlength="6" autocomplete="new-password" class="input">
+                </div>
+            </div>
+            <button type="submit" class="btn btn-secondary">{% icon "key-round" "size-4" %}Parolni yangilash</button>
+        </form>
 
-    <!-- Xavfsiz POST orqali akkauntdan chiqish -->
-    <form method="POST" action="{% url 'chiqish' %}">
-        {% csrf_token %}
-        <button type="submit" class="block w-full text-center py-3 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-400 font-semibold text-sm">
-            Akkauntdan chiqish
-        </button>
-    </form>
-</main>
-
-<nav class="fixed bottom-0 inset-x-0 bg-zinc-950/95 backdrop-blur-md border-t border-zinc-800 z-30">
-    <div class="max-w-2xl mx-auto grid grid-cols-3 text-center text-[11px] font-medium py-2">
-        <a href="{% url 'dashboard' %}" class="flex flex-col items-center gap-0.5 text-zinc-500">
-            <span class="text-base">🏗</span><span>Obyektlar</span>
-        </a>
-        <a href="{% url 'sozlamalar' %}" class="flex flex-col items-center gap-0.5 text-zinc-500">
-            <span class="text-base">⚙️</span><span>Sozlamalar</span>
-        </a>
-        <a href="{% url 'profil' %}" class="flex flex-col items-center gap-0.5 text-amber-400">
-            <span class="text-base">👤</span><span>Profil</span>
-            <span class="w-4 h-0.5 rounded-full bg-amber-400 mt-0.5"></span>
-        </a>
+        <!-- Xavfsiz POST orqali chiqish -->
+        <form method="POST" action="{% url 'chiqish' %}">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-danger w-full sm:w-auto">{% icon "log-out" "size-4" %}Akkauntdan chiqish</button>
+        </form>
     </div>
-</nav>
-
-</body>
-</html>
+</div>
+{% endblock %}
