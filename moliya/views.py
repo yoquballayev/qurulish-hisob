@@ -1,7 +1,7 @@
 from decimal import Decimal
 from django.conf import settings
 import secrets
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 from datetime import timedelta
 
 from hashlib import sha256
@@ -19,6 +19,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import Resolver404, resolve
 from django.utils import timezone
 import openpyxl
 from openpyxl.styles import Alignment, Font, PatternFill
@@ -39,6 +40,10 @@ def telefon_tozalash(telefon):
     return raqamlar
 
 
+# Login/ro'yxatdan keyin "next" sifatida qabul qilinmaydigan sahifalar
+POST_ONLY_URL_NAMES = {"chiqish"}
+
+
 def xavfsiz_next_url(request):
     next_url = (
             request.POST.get("next")
@@ -46,14 +51,22 @@ def xavfsiz_next_url(request):
             or ""
     )
 
-    if url_has_allowed_host_and_scheme(
+    if not url_has_allowed_host_and_scheme(
             next_url,
             allowed_hosts={request.get_host()},
             require_https=request.is_secure(),
     ):
-        return next_url
+        return ""
 
-    return ""
+    # Faqat POST qabul qiladigan sahifaga (masalan, /chiqish/) GET bilan
+    # yo'naltirish 405 xatosini beradi, shuning uchun bunday "next" e'tiborsiz.
+    try:
+        if resolve(urlsplit(next_url).path).url_name in POST_ONLY_URL_NAMES:
+            return ""
+    except Resolver404:
+        pass
+
+    return next_url
 
 
 def mijoz_ip(request):
@@ -309,7 +322,8 @@ def royxatdan_otish_view(request):
     return render(request, "moliya/register.html", {"next": next_url})
 
 
-@login_required
+# login_required yo'q: tizimdan allaqachon chiqqan foydalanuvchi "Chiqish"ni
+# bossa, /kirish/?next=/chiqish/ ga emas, oddiy /kirish/ ga qaytariladi.
 @require_POST
 def chiqish_view(request):
     logout(request)
