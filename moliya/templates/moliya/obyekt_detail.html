@@ -15,12 +15,12 @@
     <div class="flex items-center gap-3 min-w-0">
         <a href="{% url 'dashboard' %}" class="icon-btn hidden md:inline-flex border border-line" aria-label="Orqaga">{% icon "arrow-left" "size-[18px]" %}</a>
         <button type="button" onclick="openModal('guruhInfoModal')" class="flex items-center gap-3 min-w-0 text-left group">
-            <div class="size-11 shrink-0 rounded-lg bg-accent-soft text-accent-fg grid place-items-center font-semibold">
+            <div class="size-12 shrink-0 rounded-xl bg-accent-soft text-accent-fg grid place-items-center font-semibold">
                 {{ obyekt.nomi|slice:":2"|upper }}
             </div>
             <div class="min-w-0">
                 <h1 class="text-xl sm:text-2xl font-semibold tracking-tight truncate group-hover:text-accent-fg transition-colors">{{ obyekt.nomi }}</h1>
-                <p class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
+                <p class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
                     <span class="inline-flex items-center gap-1.5">
                         <span class="size-1.5 rounded-full {% if obyekt.faolmi %}bg-pos{% else %}bg-faint{% endif %}"></span>
                         {% if obyekt.faolmi %}Faol{% else %}Tugallangan{% endif %}
@@ -42,17 +42,17 @@
         </button>
         {% if ruxsat.excel_yuklash %}
         <a href="{% url 'excel_export_obyekt' obyekt.id %}" class="btn btn-secondary px-3 sm:px-4" title="Excelga yuklash">
-            {% icon "file-spreadsheet" "size-[18px]" %}<span class="hidden sm:inline">Excel</span>
+            {% icon "file-spreadsheet" "size-[18px]" %}Excel
         </a>
         {% endif %}
         {% if ruxsat.xarajat_qoshish %}
         <button type="button" onclick="openModal('xarajatModal')" class="btn btn-primary hidden md:inline-flex">
-            {% icon "arrow-up-right" "size-[18px]" %}Xarajat
+            {% icon "plus" "size-[18px]" %}Xarajat qo‘shish
         </button>
         {% endif %}
         {% if ruxsat.avans_qoshish %}
         <button type="button" onclick="openModal('avansModal')" class="btn btn-pos hidden md:inline-flex">
-            {% icon "arrow-down-left" "size-[18px]" %}Avans
+            {% icon "plus" "size-[18px]" %}Avans qo‘shish
         </button>
         {% endif %}
     </div>
@@ -60,21 +60,24 @@
 
 <!-- Hisob-kitob -->
 {% if ruxsat.xarajat_korish or ruxsat.avans_korish %}
-<div class="mt-6 grid grid-cols-3 gap-2 sm:gap-3">
+<div class="mt-6 grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3">
     {% if ruxsat.xarajat_korish %}
-    <div class="card p-3 sm:p-4">
-        <p class="flex items-center gap-1.5 text-xs text-muted">{% icon "receipt" "size-3.5 hidden sm:block" %}Xarajat</p>
-        <p class="mt-1.5 num font-semibold text-neg text-sm sm:text-xl truncate">{{ obyekt.jami_xarajat|floatformat:0|intcomma }}</p>
+    <div class="card p-3.5 sm:p-5">
+        <p class="flex items-center gap-1.5 text-[13px] sm:text-sm text-muted">{% icon "receipt" "size-4 hidden sm:block" %}Xarajat</p>
+        <p class="mt-1.5 num font-semibold text-neg text-lg sm:text-2xl truncate">{{ obyekt.jami_xarajat|floatformat:0|intcomma }}</p>
+        <p class="text-xs text-muted">so‘m</p>
     </div>
     {% endif %}
     {% if ruxsat.avans_korish %}
-    <div class="card p-3 sm:p-4">
-        <p class="flex items-center gap-1.5 text-xs text-muted">{% icon "banknote" "size-3.5 hidden sm:block" %}Avans</p>
-        <p class="mt-1.5 num font-semibold text-pos text-sm sm:text-xl truncate">{{ obyekt.jami_avans|floatformat:0|intcomma }}</p>
+    <div class="card p-3.5 sm:p-5">
+        <p class="flex items-center gap-1.5 text-[13px] sm:text-sm text-muted">{% icon "banknote" "size-4 hidden sm:block" %}Avans</p>
+        <p class="mt-1.5 num font-semibold text-pos text-lg sm:text-2xl truncate">{{ obyekt.jami_avans|floatformat:0|intcomma }}</p>
+        <p class="text-xs text-muted">so‘m</p>
     </div>
-    <div class="card p-3 sm:p-4 {% if obyekt.qoldiq < 0 %}border-neg/40{% endif %}">
-        <p class="flex items-center gap-1.5 text-xs text-muted">{% icon "wallet" "size-3.5 hidden sm:block" %}Qoldiq</p>
-        <p class="mt-1.5 num font-semibold text-sm sm:text-xl truncate {% if obyekt.qoldiq >= 0 %}text-fg{% else %}text-neg{% endif %}">{{ obyekt.qoldiq|floatformat:0|intcomma }}</p>
+    <div class="card p-3.5 sm:p-5 col-span-2 sm:col-span-1 {% if obyekt.qoldiq < 0 %}border-neg/40{% endif %}">
+        <p class="flex items-center gap-1.5 text-[13px] sm:text-sm text-muted">{% icon "wallet" "size-4 hidden sm:block" %}Qoldiq</p>
+        <p class="mt-1.5 num font-semibold text-lg sm:text-2xl truncate {% if obyekt.qoldiq >= 0 %}text-fg{% else %}text-neg{% endif %}">{{ obyekt.qoldiq|floatformat:0|intcomma }}</p>
+        <p class="text-xs text-muted">so‘m</p>
     </div>
     {% endif %}
 </div>
@@ -85,14 +88,14 @@
 <!-- Tablar -->
 <div class="mt-6 seg w-full sm:w-auto overflow-x-auto" role="tablist">
     <button type="button" onclick="tabAlmashtir('xarajat')" id="btnXarajat" class="seg-item flex-1 sm:flex-none" role="tab" aria-selected="true">
-        Chiqimlar <span class="text-faint num">{{ xarajatlar.count }}</span>
+        Xarajatlar <span class="text-faint num">{{ xarajatlar.count }}</span>
     </button>
     {% if ruxsat.avans_korish %}
     <button type="button" onclick="tabAlmashtir('avans')" id="btnAvans" class="seg-item flex-1 sm:flex-none" role="tab" aria-selected="false">
-        Kirim <span class="text-faint num">{{ avanslar.count }}</span>
+        Avanslar <span class="text-faint num">{{ avanslar.count }}</span>
     </button>
     {% else %}
-    <span class="seg-item flex-1 sm:flex-none opacity-50 cursor-not-allowed">{% icon "lock" "size-3.5" %}Kirim</span>
+    <span class="seg-item flex-1 sm:flex-none opacity-50 cursor-not-allowed">{% icon "lock" "size-3.5" %}Avanslar</span>
     {% endif %}
     <button type="button" onclick="tabAlmashtir('loglar')" id="btnLoglar" class="seg-item flex-1 sm:flex-none" role="tab" aria-selected="false">
         Tarix <span class="text-faint num">{{ loglar|length }}</span>
@@ -106,21 +109,21 @@
     <!-- Telefon / planshet: ro'yxat -->
     <div class="card divide-y divide-line lg:hidden">
         {% for x in xarajatlar %}
-        <div class="flex items-center gap-3 px-4 py-3">
+        <div class="flex items-center gap-3 px-4 py-3.5">
             <div class="min-w-0 flex-1">
-                <p class="font-medium text-sm truncate">{{ x.mahsulot_nomi }}</p>
-                <p class="mt-0.5 text-xs text-muted line-clamp-2 num">
+                <p class="font-medium truncate">{{ x.mahsulot_nomi }}</p>
+                <p class="mt-1 text-sm text-muted line-clamp-2 num">
                     {{ x.sana|date:"d.m.Y" }} · {{ x.miqdor|floatformat:-2 }} {{ x.birlik }} × {{ x.dona_narxi|floatformat:0|intcomma }}{% if x.kategoriya %} · {{ x.kategoriya.nomi }}{% endif %}{% if x.kiritgan_xodim %} · {{ x.kiritgan_xodim.first_name|default:x.kiritgan_xodim.username }}{% endif %}
                 </p>
             </div>
-            <span class="num text-sm font-semibold text-neg shrink-0">−{{ x.jami_uzs|floatformat:0|intcomma }}</span>
+            <span class="num font-semibold text-neg shrink-0">−{{ x.jami_uzs|floatformat:0|intcomma }}</span>
             {% if ruxsat.tahrirlash %}
             <div class="flex shrink-0 -mr-2">
                 <button type="button" data-id="{{ x.id }}" data-sana="{{ x.sana|date:'Y-m-d' }}" data-nomi="{{ x.mahsulot_nomi }}" data-kat="{{ x.kategoriya_id|default:'' }}" data-miqdor="{{ x.miqdor|unlocalize }}" data-birlik="{{ x.birlik }}" data-narx="{{ x.dona_narxi|unlocalize }}"
-                        onclick="xarajatTahrirOch(this)" class="icon-btn size-8" aria-label="Tahrirlash">{% icon "pencil" "size-4" %}</button>
+                        onclick="xarajatTahrirOch(this)" class="icon-btn size-9" aria-label="Tahrirlash">{% icon "pencil" "size-4" %}</button>
                 <form method="POST" action="{% url 'xarajat_ochirish' x.id %}" onsubmit="return confirm('Xarajat o‘chirilsinmi?')">
                     {% csrf_token %}
-                    <button type="submit" class="icon-btn size-8 hover:text-neg" aria-label="O‘chirish">{% icon "trash-2" "size-4" %}</button>
+                    <button type="submit" class="icon-btn size-9 hover:text-neg" aria-label="O‘chirish">{% icon "trash-2" "size-4" %}</button>
                 </form>
             </div>
             {% endif %}
@@ -131,7 +134,7 @@
     <!-- Kompyuter: jadval -->
     <div class="card overflow-hidden hidden lg:block">
         <table class="w-full text-sm">
-            <thead class="bg-subtle text-xs text-muted">
+            <thead class="bg-subtle/60 text-[13px] text-muted">
             <tr class="text-left">
                 <th class="font-medium px-4 py-2.5 w-28">Sana</th>
                 <th class="font-medium px-4 py-2.5">Mahsulot / xizmat</th>
@@ -157,10 +160,10 @@
                 <td class="px-2 py-1.5">
                     <div class="flex justify-end">
                         <button type="button" data-id="{{ x.id }}" data-sana="{{ x.sana|date:'Y-m-d' }}" data-nomi="{{ x.mahsulot_nomi }}" data-kat="{{ x.kategoriya_id|default:'' }}" data-miqdor="{{ x.miqdor|unlocalize }}" data-birlik="{{ x.birlik }}" data-narx="{{ x.dona_narxi|unlocalize }}"
-                                onclick="xarajatTahrirOch(this)" class="icon-btn size-8" title="Tahrirlash">{% icon "pencil" "size-4" %}</button>
+                                onclick="xarajatTahrirOch(this)" class="icon-btn size-9" title="Tahrirlash">{% icon "pencil" "size-4" %}</button>
                         <form method="POST" action="{% url 'xarajat_ochirish' x.id %}" onsubmit="return confirm('Xarajat o‘chirilsinmi?')">
                             {% csrf_token %}
-                            <button type="submit" class="icon-btn size-8 hover:text-neg" title="O‘chirish">{% icon "trash-2" "size-4" %}</button>
+                            <button type="submit" class="icon-btn size-9 hover:text-neg" title="O‘chirish">{% icon "trash-2" "size-4" %}</button>
                         </form>
                     </div>
                 </td>
@@ -185,21 +188,21 @@
     {% if avanslar %}
     <div class="card divide-y divide-line lg:hidden">
         {% for a in avanslar %}
-        <div class="flex items-center gap-3 px-4 py-3">
+        <div class="flex items-center gap-3 px-4 py-3.5">
             <div class="min-w-0 flex-1">
                 <p class="font-medium text-sm num">{{ a.summa|floatformat:-2|intcomma }} {{ a.valyuta }}</p>
-                <p class="mt-0.5 text-xs text-muted line-clamp-2">
+                <p class="mt-1 text-sm text-muted line-clamp-2">
                     {{ a.sana|date:"d.m.Y" }}{% if a.valyuta == 'USD' %} · kurs {{ a.kurs|floatformat:0|intcomma }}{% endif %}{% if a.izoh %} · {{ a.izoh }}{% endif %}{% if a.kiritgan_xodim %} · {{ a.kiritgan_xodim.first_name|default:a.kiritgan_xodim.username }}{% endif %}
                 </p>
             </div>
-            <span class="num text-sm font-semibold text-pos shrink-0">+{{ a.summa_uzs|floatformat:0|intcomma }}</span>
+            <span class="num font-semibold text-pos shrink-0">+{{ a.summa_uzs|floatformat:0|intcomma }}</span>
             {% if ruxsat.tahrirlash %}
             <div class="flex shrink-0 -mr-2">
                 <button type="button" data-id="{{ a.id }}" data-sana="{{ a.sana|date:'Y-m-d' }}" data-summa="{{ a.summa|unlocalize }}" data-valyuta="{{ a.valyuta }}" data-kurs="{{ a.kurs|unlocalize }}" data-izoh="{{ a.izoh }}"
-                        onclick="avansTahrirOch(this)" class="icon-btn size-8" aria-label="Tahrirlash">{% icon "pencil" "size-4" %}</button>
+                        onclick="avansTahrirOch(this)" class="icon-btn size-9" aria-label="Tahrirlash">{% icon "pencil" "size-4" %}</button>
                 <form method="POST" action="{% url 'avans_ochirish' a.id %}" onsubmit="return confirm('Avans o‘chirilsinmi?')">
                     {% csrf_token %}
-                    <button type="submit" class="icon-btn size-8 hover:text-neg" aria-label="O‘chirish">{% icon "trash-2" "size-4" %}</button>
+                    <button type="submit" class="icon-btn size-9 hover:text-neg" aria-label="O‘chirish">{% icon "trash-2" "size-4" %}</button>
                 </form>
             </div>
             {% endif %}
@@ -209,7 +212,7 @@
 
     <div class="card overflow-hidden hidden lg:block">
         <table class="w-full text-sm">
-            <thead class="bg-subtle text-xs text-muted">
+            <thead class="bg-subtle/60 text-[13px] text-muted">
             <tr class="text-left">
                 <th class="font-medium px-4 py-2.5 w-28">Sana</th>
                 <th class="font-medium px-4 py-2.5 text-right">Summa</th>
@@ -233,10 +236,10 @@
                 <td class="px-2 py-1.5">
                     <div class="flex justify-end">
                         <button type="button" data-id="{{ a.id }}" data-sana="{{ a.sana|date:'Y-m-d' }}" data-summa="{{ a.summa|unlocalize }}" data-valyuta="{{ a.valyuta }}" data-kurs="{{ a.kurs|unlocalize }}" data-izoh="{{ a.izoh }}"
-                                onclick="avansTahrirOch(this)" class="icon-btn size-8" title="Tahrirlash">{% icon "pencil" "size-4" %}</button>
+                                onclick="avansTahrirOch(this)" class="icon-btn size-9" title="Tahrirlash">{% icon "pencil" "size-4" %}</button>
                         <form method="POST" action="{% url 'avans_ochirish' a.id %}" onsubmit="return confirm('Avans o‘chirilsinmi?')">
                             {% csrf_token %}
-                            <button type="submit" class="icon-btn size-8 hover:text-neg" title="O‘chirish">{% icon "trash-2" "size-4" %}</button>
+                            <button type="submit" class="icon-btn size-9 hover:text-neg" title="O‘chirish">{% icon "trash-2" "size-4" %}</button>
                         </form>
                     </div>
                 </td>
@@ -285,13 +288,13 @@
 {% block bottom_bar %}
 {% if ruxsat.xarajat_qoshish or ruxsat.avans_qoshish %}
 <!-- Telefon: pastki amal tugmalari -->
-<div class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-surface border-t border-line pb-safe">
+<div class="md:hidden fixed bottom-0 inset-x-0 z-30 glass border-t border-line pb-safe">
     <div class="flex gap-2 p-3">
         {% if ruxsat.xarajat_qoshish %}
-        <button type="button" onclick="openModal('xarajatModal')" class="btn btn-primary btn-lg flex-1">{% icon "arrow-up-right" "size-[18px]" %}Xarajat</button>
+        <button type="button" onclick="openModal('xarajatModal')" class="btn btn-primary btn-lg flex-1">{% icon "plus" "size-[18px]" %}Xarajat qo‘shish</button>
         {% endif %}
         {% if ruxsat.avans_qoshish %}
-        <button type="button" onclick="openModal('avansModal')" class="btn btn-pos btn-lg flex-1">{% icon "arrow-down-left" "size-[18px]" %}Avans</button>
+        <button type="button" onclick="openModal('avansModal')" class="btn btn-pos btn-lg flex-1">{% icon "plus" "size-[18px]" %}Avans qo‘shish</button>
         {% endif %}
     </div>
 </div>

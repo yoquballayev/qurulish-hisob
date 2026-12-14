@@ -20,13 +20,21 @@
         <label class="label" for="telefon">Telefon raqam</label>
         <input type="tel" id="telefon" name="telefon" required placeholder="+998 90 123 45 67" autocomplete="tel" class="input h-11">
     </div>
+    <div class="rounded-xl border border-line bg-subtle p-4">
+        <p class="font-medium">Tasdiqlash kodini oling</p>
+        <ol class="mt-2 space-y-1.5 text-sm text-muted">
+            <li class="flex gap-2"><span class="step-dot">1</span><span>Pastdagi tugma orqali Telegram botimizni oching</span></li>
+            <li class="flex gap-2"><span class="step-dot">2</span><span>Botda <b class="font-medium text-fg">«📱 Raqamni yuborish»</b> tugmasini bosing</span></li>
+            <li class="flex gap-2"><span class="step-dot">3</span><span>Bot yuborgan 6 xonali kodni shu yerga yozing</span></li>
+        </ol>
+        <a href="{{ bot_url }}" target="_blank" rel="noopener" class="btn btn-telegram w-full mt-3">
+            {% icon "send" "size-4" %}Telegram botni ochish
+        </a>
+    </div>
     <div>
         <label class="label" for="otp">Tasdiqlash kodi</label>
         <input type="text" id="otp" name="otp_kod" maxlength="6" required placeholder="123456" inputmode="numeric" autocomplete="one-time-code" class="input h-11 tracking-[0.3em] num">
-        <p class="mt-1.5 flex items-start gap-1.5 text-xs text-muted">
-            {% icon "circle-alert" "size-3.5 shrink-0 mt-px" %}
-            <span>Kodni Telegram botimizga raqamingizni yuborib oling. Kod 5 daqiqa amal qiladi.</span>
-        </p>
+        <p class="mt-1.5 text-xs text-muted">Kod 5 daqiqa amal qiladi. Kelmasa, botda qaytadan /start bosing.</p>
     </div>
     <div class="grid gap-4 sm:grid-cols-2">
         <div>

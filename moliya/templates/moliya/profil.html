@@ -20,38 +20,75 @@
     </div>
 
     <div class="space-y-4">
-        <form method="POST" class="card p-5 space-y-4">
-            {% csrf_token %}
-            <input type="hidden" name="amal" value="ism">
-            <div>
-                <h3 class="font-semibold">Ism</h3>
-                <p class="text-sm text-muted mt-0.5">Boshqa a’zolarga shu ism ko‘rinadi.</p>
+        <!-- Shaxsiy ma'lumotlar: avval ko'rish, "Tahrirlash" bosilganda tahrirlash -->
+        <section class="card p-5" data-edit-section>
+            <div class="flex items-start justify-between gap-3">
+                <div>
+                    <h3 class="font-semibold text-lg">Shaxsiy ma’lumotlar</h3>
+                    <p class="text-sm text-muted mt-0.5">Boshqa a’zolarga shu ism ko‘rinadi.</p>
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" data-edit-open>{% icon "pencil" "size-4" %}Tahrirlash</button>
             </div>
-            <div class="flex flex-col sm:flex-row gap-2">
-                <input type="text" name="ism" value="{{ request.user.first_name }}" required class="input flex-1" aria-label="Ism">
-                <button type="submit" class="btn btn-primary">Saqlash</button>
-            </div>
-        </form>
 
-        <form method="POST" class="card p-5 space-y-4">
-            {% csrf_token %}
-            <input type="hidden" name="amal" value="parol">
-            <div>
-                <h3 class="font-semibold">Parolni o‘zgartirish</h3>
-                <p class="text-sm text-muted mt-0.5">Yangi parol kamida 6 belgidan iborat bo‘lsin.</p>
-            </div>
-            <div class="grid gap-3 sm:grid-cols-2">
+            <dl class="mt-4 divide-y divide-line" data-edit-view>
+                <div class="flex items-center justify-between gap-4 py-3">
+                    <dt class="text-muted">Ism</dt>
+                    <dd class="font-medium text-right truncate">{{ request.user.first_name|default:"—" }}</dd>
+                </div>
+                <div class="flex items-center justify-between gap-4 py-3">
+                    <dt class="text-muted">Telefon</dt>
+                    <dd class="font-medium num">+{{ request.user.username }}</dd>
+                </div>
+            </dl>
+
+            <form method="POST" class="mt-4 space-y-4" data-edit-form hidden>
+                {% csrf_token %}
+                <input type="hidden" name="amal" value="ism">
                 <div>
-                    <label class="label" for="eskiParol">Eski parol</label>
-                    <input type="password" id="eskiParol" name="eski_parol" required autocomplete="current-password" class="input">
+                    <label class="label" for="ismInput">Ism</label>
+                    <input type="text" id="ismInput" name="ism" value="{{ request.user.first_name }}" required maxlength="150" autocomplete="given-name" class="input">
                 </div>
                 <div>
-                    <label class="label" for="yangiParol">Yangi parol</label>
-                    <input type="password" id="yangiParol" name="yangi_parol" required minlength="6" autocomplete="new-password" class="input">
+                    <label class="label" for="telefonInput">Telefon</label>
+                    <input type="text" id="telefonInput" value="+{{ request.user.username }}" disabled class="input num opacity-70">
+                    <p class="mt-1.5 text-xs text-muted">Telefon raqam Telegram orqali tasdiqlangan, uni o‘zgartirib bo‘lmaydi.</p>
                 </div>
+                <div class="flex flex-col-reverse sm:flex-row gap-2 sm:justify-end">
+                    <button type="button" class="btn btn-ghost" data-edit-cancel>Bekor qilish</button>
+                    <button type="submit" class="btn btn-primary">{% icon "check" "size-4" %}Saqlash</button>
+                </div>
+            </form>
+        </section>
+
+        <!-- Parol: "Parolni o'zgartirish" bosilganda ochiladi -->
+        <section class="card p-5" data-edit-section>
+            <div class="flex items-start justify-between gap-3">
+                <div>
+                    <h3 class="font-semibold text-lg">Parol</h3>
+                    <p class="text-sm text-muted mt-0.5">Hisobingizni himoya qilish uchun.</p>
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" data-edit-open>{% icon "key-round" "size-4" %}O‘zgartirish</button>
             </div>
-            <button type="submit" class="btn btn-secondary">{% icon "key-round" "size-4" %}Parolni yangilash</button>
-        </form>
+
+            <form method="POST" class="mt-4 space-y-4" data-edit-form hidden>
+                {% csrf_token %}
+                <input type="hidden" name="amal" value="parol">
+                <div class="grid gap-3 sm:grid-cols-2">
+                    <div>
+                        <label class="label" for="eskiParol">Hozirgi parol</label>
+                        <input type="password" id="eskiParol" name="eski_parol" required autocomplete="current-password" class="input">
+                    </div>
+                    <div>
+                        <label class="label" for="yangiParol">Yangi parol</label>
+                        <input type="password" id="yangiParol" name="yangi_parol" required minlength="6" placeholder="Kamida 6 belgi" autocomplete="new-password" class="input">
+                    </div>
+                </div>
+                <div class="flex flex-col-reverse sm:flex-row gap-2 sm:justify-end">
+                    <button type="button" class="btn btn-ghost" data-edit-cancel>Bekor qilish</button>
+                    <button type="submit" class="btn btn-primary">{% icon "check" "size-4" %}Parolni saqlash</button>
+                </div>
+            </form>
+        </section>
 
         <!-- Xavfsiz POST orqali chiqish -->
         <form method="POST" action="{% url 'chiqish' %}">
@@ -60,4 +97,27 @@
         </form>
     </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.querySelectorAll("[data-edit-section]").forEach(function (sec) {
+    var openBtn = sec.querySelector("[data-edit-open]");
+    var form = sec.querySelector("[data-edit-form]");
+    var view = sec.querySelector("[data-edit-view]");
+    function set(editing) {
+        form.hidden = !editing;
+        if (view) view.hidden = editing;
+        openBtn.hidden = editing;
+        if (editing) {
+            var first = form.querySelector("input:not([type=hidden]):not([disabled])");
+            if (first) first.focus();
+        } else {
+            form.reset();
+        }
+    }
+    openBtn.addEventListener("click", function () { set(true); });
+    sec.querySelector("[data-edit-cancel]").addEventListener("click", function () { set(false); });
+});
+</script>
 {% endblock %}

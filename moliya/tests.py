@@ -598,6 +598,28 @@ class QurilishHisobFullTest(TestCase):
         # Session tozalangan bo'lishi kerak
         self.assertNotIn("_auth_user_id", self.client.session)
 
+    def test_14a_anonim_chiqish_next_qoldirmaydi(self):
+        # Sessiyasi tugagan foydalanuvchi "Chiqish"ni bossa, next=/chiqish/
+        # qoldirilmasligi kerak (aks holda keyingi kirishda 405 chiqadi)
+        res = self.client.post(reverse("chiqish"))
+        self.assertRedirects(res, reverse("kirish"), fetch_redirect_response=False)
+
+    def test_14b_next_chiqish_bolsa_405_bermaydi(self):
+        res = self.client.post(
+            reverse("kirish"),
+            {"telefon": "998901112233", "parol": "password123", "next": reverse("chiqish")},
+        )
+        self.assertRedirects(res, reverse("dashboard"))
+        self.assertIn("_auth_user_id", self.client.session)
+
+    def test_14c_oddiy_next_ishlashda_davom_etadi(self):
+        manzil = reverse("profil")
+        res = self.client.post(
+            reverse("kirish"),
+            {"telefon": "998901112233", "parol": "password123", "next": manzil},
+        )
+        self.assertRedirects(res, manzil)
+
     def test_15_logout_csrf_himoyasi(self):
         csrf_client = Client(enforce_csrf_checks=True)
         csrf_client.force_login(self.ega)

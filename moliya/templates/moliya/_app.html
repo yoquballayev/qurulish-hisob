@@ -3,7 +3,7 @@
 {% block body %}
 {% with u=request.resolver_match.url_name %}
 <!-- Yon menyu: planshetda faqat ikonkalar, kompyuterda ikonka + nom -->
-<aside class="hidden md:flex fixed inset-y-0 left-0 z-30 w-[72px] lg:w-64 flex-col bg-surface border-r border-line">
+<aside class="hidden md:flex fixed inset-y-0 left-0 z-30 w-[72px] lg:w-64 flex-col glass border-r border-line">
     <a href="{% url 'dashboard' %}" class="flex items-center gap-3 h-16 px-4 lg:px-5 border-b border-line">
         <img src="{% static 'moliya/images/boburs-project-logo.png' %}" alt="" class="size-9 rounded-full shrink-0">
         <div class="hidden lg:block min-w-0">
@@ -38,7 +38,7 @@
 </aside>
 
 <!-- Telefon: tepa panel -->
-<header class="md:hidden sticky top-0 z-20 bg-canvas/90 backdrop-blur-sm border-b border-line">
+<header class="md:hidden sticky top-0 z-20 glass border-b border-line">
     <div class="h-14 px-4 flex items-center gap-3">
         {% block mobile_bar %}
         <img src="{% static 'moliya/images/boburs-project-logo.png' %}" alt="" class="size-8 rounded-full">
@@ -56,7 +56,7 @@
 
 {% block bottom_bar %}
 <!-- Telefon: pastki menyu -->
-<nav class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-surface border-t border-line pb-safe">
+<nav class="md:hidden fixed bottom-0 inset-x-0 z-30 glass border-t border-line pb-safe">
     <div class="grid grid-cols-3 h-16">
         <a href="{% url 'dashboard' %}" class="tab-link" {% if u == 'dashboard' or u == 'obyekt_detail' %}aria-current="page"{% endif %}>{% icon "building-2" "size-[22px]" %}<span>Obyektlar</span></a>
         <a href="{% url 'sozlamalar' %}" class="tab-link" {% if u == 'sozlamalar' %}aria-current="page"{% endif %}>{% icon "settings" "size-[22px]" %}<span>Sozlamalar</span></a>

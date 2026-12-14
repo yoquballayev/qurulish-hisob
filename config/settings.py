@@ -65,6 +65,8 @@ CSRF_TRUSTED_ORIGINS = [
 
 # Telegram Bot
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+# Ro‘yxatdan o‘tish sahifasidagi "Telegram botni ochish" tugmasi uchun (@ belgisisiz).
+TELEGRAM_BOT_USERNAME = os.environ.get("TELEGRAM_BOT_USERNAME", "regesterhisobbot").lstrip("@")
 
 # Application definition
 

@@ -28,8 +28,8 @@
     --c-line: #e6e2dc;
     --c-line-strong: #d6d1c9;
     --c-fg: #1c1a17;
-    --c-muted: #6f6a63;
-    --c-faint: #9b958d;
+    --c-muted: #5c5750;
+    --c-faint: #8a847b;
     --c-accent: #8f6b38;
     --c-accent-hover: #7a5a2d;
     --c-on-accent: #ffffff;
@@ -40,7 +40,16 @@
     --c-pos-btn: #047857;
     --c-neg: #be123c;
     --c-neg-soft: #fdecef;
-    --c-overlay: rgb(28 26 23 / 0.45);
+    --c-overlay: rgb(28 26 23 / 0.35);
+    /* Shisha (glass) qatlamlari */
+    --c-glass: rgb(255 255 255 / 0.62);
+    --c-glass-strong: rgb(255 255 255 / 0.78);
+    --c-glass-border: rgb(255 255 255 / 0.75);
+    --c-glass-edge: rgb(60 50 35 / 0.08);
+    --c-glass-shadow: 0 1px 2px rgb(60 45 25 / 0.04), 0 10px 30px -14px rgb(60 45 25 / 0.18);
+    --c-bg-glow-1: rgb(201 164 106 / 0.30);
+    --c-bg-glow-2: rgb(150 175 200 / 0.22);
+    --c-bg-glow-3: rgb(230 205 170 / 0.35);
     color-scheme: light;
 }
 
@@ -51,8 +60,8 @@
     --c-line: #2a2622;
     --c-line-strong: #3a352f;
     --c-fg: #f2efea;
-    --c-muted: #a39d94;
-    --c-faint: #6f6a63;
+    --c-muted: #b4aea5;
+    --c-faint: #8a847b;
     --c-accent: #c9a46a;
     --c-accent-hover: #d8b67f;
     --c-on-accent: #17140f;
@@ -63,7 +72,15 @@
     --c-pos-btn: #0f7a57;
     --c-neg: #fb7185;
     --c-neg-soft: rgb(251 113 133 / 0.1);
-    --c-overlay: rgb(0 0 0 / 0.65);
+    --c-overlay: rgb(0 0 0 / 0.55);
+    --c-glass: rgb(30 27 24 / 0.55);
+    --c-glass-strong: rgb(26 23 21 / 0.78);
+    --c-glass-border: rgb(255 255 255 / 0.07);
+    --c-glass-edge: rgb(255 255 255 / 0.06);
+    --c-glass-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px -16px rgb(0 0 0 / 0.6);
+    --c-bg-glow-1: rgb(201 164 106 / 0.16);
+    --c-bg-glow-2: rgb(90 110 140 / 0.14);
+    --c-bg-glow-3: rgb(140 100 50 / 0.12);
     color-scheme: dark;
 }
 
@@ -99,6 +116,18 @@
         @apply bg-canvas text-fg font-sans antialiased;
         font-feature-settings: "cv11", "ss01";
     }
+    /* Yumshoq rangli fon: shisha qatlamlar orqasida ko'rinadi */
+    body::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        z-index: -1;
+        pointer-events: none;
+        background:
+            radial-gradient(40rem 32rem at 12% -6%, var(--c-bg-glow-1), transparent 70%),
+            radial-gradient(36rem 30rem at 100% 18%, var(--c-bg-glow-2), transparent 70%),
+            radial-gradient(44rem 34rem at 45% 110%, var(--c-bg-glow-3), transparent 70%);
+    }
     :focus-visible {
         @apply outline-2 outline-offset-2 outline-accent;
     }
@@ -110,28 +139,40 @@
     }
 }
 
+/* Shisha panel: menyu, sarlavha, pastki menyu, modal */
+@utility glass {
+    background: var(--c-glass-strong);
+    -webkit-backdrop-filter: blur(20px) saturate(170%);
+    backdrop-filter: blur(20px) saturate(170%);
+}
+
 @layer components {
     /* Kartochka */
     .card {
-        @apply bg-surface border border-line rounded-xl;
+        @apply rounded-2xl;
+        background: var(--c-glass);
+        border: 1px solid var(--c-glass-edge);
+        box-shadow: inset 0 1px 0 var(--c-glass-border), var(--c-glass-shadow);
+        -webkit-backdrop-filter: blur(16px) saturate(160%);
+        backdrop-filter: blur(16px) saturate(160%);
     }
 
     /* Tugmalar */
     .btn {
-        @apply inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg text-sm font-medium
+        @apply inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl text-[15px] font-medium
         whitespace-nowrap transition-colors select-none disabled:opacity-50 disabled:pointer-events-none;
     }
     .btn-sm {
-        @apply h-8 px-3 text-[13px] gap-1.5;
+        @apply h-9 px-3 text-sm gap-1.5 rounded-lg;
     }
     .btn-lg {
-        @apply h-11 px-5;
+        @apply h-12 px-5 text-base;
     }
     .btn-primary {
-        @apply bg-accent text-on-accent hover:bg-accent-hover;
+        @apply bg-accent text-on-accent hover:bg-accent-hover shadow-sm shadow-accent/25;
     }
     .btn-secondary {
-        @apply bg-surface text-fg border border-line hover:bg-subtle;
+        @apply bg-surface/70 text-fg border border-line hover:bg-surface;
     }
     .btn-ghost {
         @apply text-muted hover:text-fg hover:bg-subtle;
@@ -142,17 +183,24 @@
     .btn-pos {
         @apply bg-pos-btn text-white hover:opacity-90;
     }
+    .btn-telegram {
+        @apply bg-[#2aabee] text-white hover:bg-[#229ed9] shadow-sm shadow-[#2aabee]/30;
+    }
+    /* Raqamli qadam (1, 2, 3) */
+    .step-dot {
+        @apply grid place-items-center size-5 shrink-0 mt-px rounded-full bg-accent-soft text-accent-fg text-xs font-semibold;
+    }
     .icon-btn {
-        @apply inline-flex items-center justify-center size-9 rounded-lg text-muted
+        @apply inline-flex items-center justify-center size-10 rounded-xl text-muted
         hover:text-fg hover:bg-subtle transition-colors shrink-0;
     }
 
     /* Forma elementlari */
     .label {
-        @apply block text-[13px] font-medium text-muted mb-1.5;
+        @apply block text-sm font-medium text-muted mb-1.5;
     }
     .input {
-        @apply w-full h-10 px-3 rounded-lg bg-surface border border-line text-sm text-fg
+        @apply w-full h-11 px-3.5 rounded-xl bg-surface/85 border border-line text-base sm:text-[15px] text-fg
         placeholder:text-faint transition-colors
         focus:outline-none focus:border-accent focus:ring-3 focus:ring-accent/15;
     }
@@ -165,7 +213,7 @@
 
     /* Belgi (badge) */
     .badge {
-        @apply inline-flex items-center gap-1 h-5 px-1.5 rounded-md text-[11px] font-medium
+        @apply inline-flex items-center gap-1 h-6 px-2 rounded-md text-xs font-medium
         bg-subtle text-muted border border-line;
     }
 
@@ -176,10 +224,10 @@
 
     /* Segment (filtr / tab) */
     .seg {
-        @apply inline-flex p-1 gap-1 rounded-lg bg-subtle border border-line;
+        @apply inline-flex p-1 gap-1 rounded-xl bg-subtle/70 border border-line;
     }
     .seg-item {
-        @apply inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-md text-[13px] font-medium
+        @apply inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-lg text-sm font-medium
         text-muted hover:text-fg transition-colors whitespace-nowrap;
     }
     .seg-item[aria-selected="true"] {
@@ -191,14 +239,14 @@
 
     /* Yon menyu va pastki menyu havolalari */
     .nav-link {
-        @apply flex items-center gap-3 h-10 px-3 rounded-lg text-sm font-medium text-muted
+        @apply flex items-center gap-3 h-11 px-3 rounded-xl text-[15px] font-medium text-muted
         hover:text-fg hover:bg-subtle transition-colors;
     }
     .nav-link[aria-current="page"] {
         @apply bg-accent-soft text-accent-fg;
     }
     .tab-link {
-        @apply flex flex-col items-center justify-center gap-1 h-full text-[11px] font-medium text-muted;
+        @apply flex flex-col items-center justify-center gap-1 h-full text-xs font-medium text-muted;
     }
     .tab-link[aria-current="page"] {
         @apply text-accent-fg;
@@ -215,11 +263,11 @@
 
     /* Modal: telefonda pastdan chiqadi, kattaroq ekranda markazda */
     .modal {
-        @apply fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-overlay;
+        @apply fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-overlay backdrop-blur-[2px];
     }
     .modal-panel {
-        @apply w-full sm:max-w-md max-h-[92dvh] flex flex-col overflow-hidden bg-surface
-        border-t sm:border border-line rounded-t-2xl sm:rounded-xl shadow-2xl;
+        @apply w-full sm:max-w-md max-h-[92dvh] flex flex-col overflow-hidden glass
+        border-t sm:border border-line rounded-t-3xl sm:rounded-2xl shadow-2xl;
         animation: sheet-up 0.18s ease-out;
     }
     .modal-head {
@@ -232,7 +280,7 @@
 
     /* Xabarlar */
     .alert {
-        @apply flex items-start gap-2.5 px-3.5 py-3 rounded-lg border text-sm;
+        @apply flex items-start gap-2.5 px-3.5 py-3 rounded-xl border text-[15px];
     }
     .alert-success {
         @apply bg-pos-soft border-pos/25 text-pos;
@@ -254,6 +302,20 @@
     to {
         transform: none;
         opacity: 1;
+    }
+}
+
+/* Shaffoflikni yoqtirmaydiganlar va eski brauzerlar uchun: oddiy qattiq fon */
+@media (prefers-reduced-transparency: reduce) {
+    .card, .glass {
+        background: var(--c-surface);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .card, .glass {
+        background: var(--c-surface);
     }
 }
 
