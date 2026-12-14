@@ -319,7 +319,11 @@ def royxatdan_otish_view(request):
 
                     return redirect("dashboard")
 
-    return render(request, "moliya/register.html", {"next": next_url})
+    return render(
+        request,
+        "moliya/register.html",
+        {"next": next_url, "bot_url": f"https://t.me/{settings.TELEGRAM_BOT_USERNAME}"},
+    )
 
 
 # login_required yo'q: tizimdan allaqachon chiqqan foydalanuvchi "Chiqish"ni

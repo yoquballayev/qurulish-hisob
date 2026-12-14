@@ -11,7 +11,7 @@
     </div>
     <div class="flex items-center gap-2">
         <a href="{% url 'excel_export_all' %}" class="btn btn-secondary px-3 sm:px-4" title="Barcha obyektlarni Excelga yuklash">
-            {% icon "file-spreadsheet" "size-[18px]" %}<span class="hidden sm:inline">Excel</span>
+            {% icon "file-spreadsheet" "size-[18px]" %}Excel
         </a>
         <button type="button" onclick="openModal('yangiObyektModal')" class="btn btn-primary hidden md:inline-flex">
             {% icon "plus" "size-[18px]" %}Yangi obyekt
@@ -46,17 +46,16 @@
     {% for item in obyekt_royxat %}
     {% with ob=item.obyekt %}
     <a href="{% url 'obyekt_detail' ob.id %}" data-nomi="{{ ob.nomi|lower }}"
-       class="obyekt-karta card group flex flex-col p-4 hover:border-line-strong hover:shadow-sm transition">
+       class="obyekt-karta card group flex flex-col p-4 sm:p-5 hover:-translate-y-0.5 transition">
         <div class="flex items-start gap-3">
-            <div class="size-10 shrink-0 rounded-lg bg-accent-soft text-accent-fg grid place-items-center text-sm font-semibold">
+            <div class="size-11 shrink-0 rounded-xl bg-accent-soft text-accent-fg grid place-items-center text-sm font-semibold">
                 {{ ob.nomi|slice:":2"|upper }}
             </div>
             <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-2">
-                    <p class="font-semibold truncate">{{ ob.nomi }}</p>
-                    <span class="text-xs text-faint num shrink-0">#{{ ob.id }}</span>
+                    <p class="font-semibold text-[17px] truncate">{{ ob.nomi }}</p>
                 </div>
-                <p class="mt-0.5 flex items-center gap-1.5 text-xs text-muted">
+                <p class="mt-0.5 flex items-center gap-1.5 text-sm text-muted">
                     <span class="size-1.5 rounded-full {% if ob.faolmi %}bg-pos{% else %}bg-faint{% endif %}"></span>
                     {% if ob.faolmi %}Faol{% else %}Tugagan{% endif %}
                     <span class="text-faint">·</span>
@@ -66,9 +65,9 @@
             <span class="text-faint group-hover:text-fg transition-colors">{% icon "chevron-right" "size-[18px]" %}</span>
         </div>
 
-        <p class="mt-4 text-[13px] text-muted truncate">
+        <p class="mt-4 text-sm text-muted truncate">
             {% if item.oxirgi_xarajat %}
-                Oxirgi: {{ item.oxirgi_xarajat.mahsulot_nomi }}
+                Oxirgi xarajat: {{ item.oxirgi_xarajat.mahsulot_nomi }}
                 <span class="text-neg num">−{{ item.oxirgi_xarajat.jami_uzs|floatformat:0|intcomma }}</span>
             {% else %}
                 Hali xarajat yo‘q
@@ -77,13 +76,13 @@
 
         <div class="mt-3 pt-3 border-t border-line flex items-baseline justify-between gap-3">
             {% if item.avans_korish %}
-                <span class="text-xs text-muted">Qoldiq</span>
-                <span class="num font-semibold {% if ob.qoldiq >= 0 %}text-pos{% else %}text-neg{% endif %}">
+                <span class="text-sm text-muted">Qoldiq</span>
+                <span class="num text-lg font-semibold {% if ob.qoldiq >= 0 %}text-pos{% else %}text-neg{% endif %}">
                     {{ ob.qoldiq|floatformat:0|intcomma }} <span class="text-xs font-normal text-muted">so‘m</span>
                 </span>
             {% else %}
-                <span class="text-xs text-muted">Jami xarajat</span>
-                <span class="num font-semibold text-neg">
+                <span class="text-sm text-muted">Jami xarajat</span>
+                <span class="num text-lg font-semibold text-neg">
                     −{{ ob.jami_xarajat|floatformat:0|intcomma }} <span class="text-xs font-normal text-muted">so‘m</span>
                 </span>
             {% endif %}
@@ -106,10 +105,10 @@
 {% endblock %}
 
 {% block modals %}
-<!-- Telefon: pastki o'ng burchakdagi + tugma -->
-<button type="button" onclick="openModal('yangiObyektModal')" aria-label="Yangi obyekt"
-        class="md:hidden fixed right-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-30 size-14 rounded-full bg-accent text-on-accent shadow-lg grid place-items-center active:scale-95 transition">
-    {% icon "plus" "size-6" %}
+<!-- Telefon: pastki o'ng burchakdagi "Yangi obyekt" tugmasi -->
+<button type="button" onclick="openModal('yangiObyektModal')"
+        class="md:hidden fixed right-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-30 h-13 pl-4 pr-5 rounded-full bg-accent text-on-accent shadow-lg shadow-accent/30 inline-flex items-center gap-2 font-medium active:scale-95 transition">
+    {% icon "plus" "size-5" %}Yangi obyekt
 </button>
 
 <div id="yangiObyektModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="yangiObyektSarlavha">
