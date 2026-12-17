@@ -545,7 +545,10 @@
             <div id="materialQism" class="space-y-3">
             <div id="xarajatQatorlar" class="space-y-3">
                 <div class="rounded-lg border border-line bg-subtle/50 p-3 space-y-2.5">
-                    <input type="text" name="mahsulot_nomi[]" required placeholder="Mahsulot / xizmat nomi" class="input">
+                    <div class="flex gap-2">
+                        <input type="text" name="mahsulot_nomi[]" required placeholder="Mahsulot / xizmat nomi" class="input flex-1 min-w-0">
+                        <button type="button" onclick="xarajatQatorOchir(this)" class="qator-ochir hidden icon-btn size-11 shrink-0 hover:text-neg" aria-label="Bu qatorni olib tashlash" title="Olib tashlash">{% icon "x" "size-5" %}</button>
+                    </div>
                     <div class="grid grid-cols-2 sm:grid-cols-[1fr_1fr_1.6fr] gap-2">
                         <input type="text" data-son autocomplete="off" name="miqdor[]" value="1" required placeholder="Miqdor" aria-label="Miqdor" class="input num" inputmode="decimal">
                         <select name="birlik[]" class="input" aria-label="Birlik">
@@ -813,7 +816,21 @@
             sel.selectedIndex = 0;
         });
         konteyner.appendChild(yangi);
+        qatorTugmalari();
         yangi.querySelector('input')?.focus();
+    }
+
+    // Adashib qo'shilgan mahsulot qatorini olib tashlash (kamida bitta qator qoladi)
+    function xarajatQatorOchir(tugma) {
+        const konteyner = document.getElementById('xarajatQatorlar');
+        if (konteyner.children.length <= 1) return;
+        tugma.closest('#xarajatQatorlar > div').remove();
+        qatorTugmalari();
+    }
+
+    function qatorTugmalari() {
+        const qatorlar = document.querySelectorAll('#xarajatQatorlar > div');
+        qatorlar.forEach(q => q.querySelector('.qator-ochir').classList.toggle('hidden', qatorlar.length < 2));
     }
 
     function xarajatTahrirOch(btn) {
