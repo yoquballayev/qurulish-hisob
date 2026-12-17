@@ -1,5 +1,6 @@
 from decimal import Decimal
 from django.conf import settings
+import re
 import secrets
 from urllib.parse import urlencode, urlsplit
 from datetime import date, timedelta
@@ -161,6 +162,25 @@ def log_yoz(obyekt, user, amal_turi, tavsilot):
     )
 
 
+def raqam(qiymat, standart="0"):
+    """Formadagi sonni o'qish: "1.000.000" -> 1000000, "2,5" -> 2.5, "1 250 000" -> 1250000.
+
+    Saytda minglik nuqta (.) bilan, kasr esa vergul (,) bilan yoziladi.
+    """
+    s = str(qiymat if qiymat not in (None, "") else standart).strip()
+    s = s.replace(" ", "").replace("\u00a0", "")
+    if "," in s:
+        s = s.replace(".", "").replace(",", ".")
+    elif re.fullmatch(r"-?\d{1,3}(\.\d{3})+", s):
+        s = s.replace(".", "")
+    return Decimal(s)
+
+
+def davr_nomi(davr):
+    """"Yanvar" -> "Yanvar davri", nomsiz bo'lsa "2-davr"."""
+    return f"{davr.nomi} davri" if davr.nomi else davr.sarlavha
+
+
 def son(qiymat):
     """Pul va miqdorni o'qishga qulay ko'rinishda: 1250000.00 -> "1 250 000", 2.50 -> "2,5"."""
     if qiymat is None:
@@ -239,7 +259,7 @@ def _taklif_token_qollash(request, token):
         if yaratildi:
             messages.success(
                 request,
-                f"«{obyekt.nomi}» obyektiga "
+                f"{obyekt.nomi} obyektiga "
                 f"{taklif.get_rol_display()} sifatida qo‘shildingiz."
             )
         else:
@@ -572,23 +592,23 @@ def davr_yopish(request, pk):
             obyekt=obyekt, raqam=eski.raqam + 1, nomi=yangi_nomi, boshlangan=bugun
         )
 
-        tavsilot = f"«{eski.sarlavha}» yopildi (qoldiq: {son(qoldiq)} so‘m). «{yangi.sarlavha}» 0 dan boshlandi."
+        tavsilot = f"{davr_nomi(eski)} yopildi (qoldiq: {son(qoldiq)} so‘m). {davr_nomi(yangi)} 0 dan boshlandi."
         if otkazish and qoldiq > 0:
             Avans.objects.create(
                 obyekt=obyekt, davr=yangi, sana=bugun, summa=qoldiq, valyuta="UZS",
-                izoh=f"«{eski.sarlavha}»dan o‘tgan qoldiq", kiritgan_xodim=request.user,
+                izoh=f"{davr_nomi(eski)}dan o‘tgan qoldiq", kiritgan_xodim=request.user,
             )
             tavsilot += f" Qoldiq {son(qoldiq)} so‘m yangi davrga avans sifatida o‘tkazildi."
         elif otkazish and qoldiq < 0:
             Xarajat.objects.create(
-                obyekt=obyekt, davr=yangi, sana=bugun, mahsulot_nomi=f"«{eski.sarlavha}»dan o‘tgan qarz",
+                obyekt=obyekt, davr=yangi, sana=bugun, mahsulot_nomi=f"{davr_nomi(eski)}dan o‘tgan qarz",
                 miqdor=Decimal("1"), birlik="xizmat", dona_narxi=-qoldiq, kiritgan_xodim=request.user,
             )
             tavsilot += f" Qarz {son(-qoldiq)} so‘m yangi davrga xarajat sifatida o‘tkazildi."
 
         log_yoz(obyekt, request.user, "Davr yopildi", tavsilot)
 
-    messages.success(request, f"«{eski.sarlavha}» yopildi. «{yangi.sarlavha}» 0 dan boshlandi.")
+    messages.success(request, f"{davr_nomi(eski)} yopildi. {davr_nomi(yangi)} 0 dan boshlandi.")
     return redirect("obyekt_detail", pk=obyekt.id)
 
 
@@ -601,7 +621,7 @@ def obyekt_ochirish(request, pk):
     if request.method == "POST":
         nomi = obyekt.nomi
         obyekt.delete()
-        messages.success(request, f"«{nomi}» obyekti butunlay o‘chirildi.")
+        messages.success(request, f"{nomi} obyekti butunlay o‘chirildi.")
         return redirect("dashboard")
 
     return redirect("obyekt_detail", pk=obyekt.id)
@@ -629,7 +649,7 @@ def obyekt_qoshish(request):
                     "excel_yuklash": True,
                 },
             )
-            messages.success(request, f"«{nomi}» obyekti yaratildi.")
+            messages.success(request, f"{nomi} obyekti yaratildi.")
     return redirect("dashboard")
 
 
@@ -742,6 +762,7 @@ def taklif_yaratish(request, obyekt_id):
                 "url": request.build_absolute_uri(reverse("taklif_qabul_qilish", args=[taklif.token])),
                 "token": taklif.token,
                 "rol": taklif.get_rol_display(),
+                "tugash": timezone.localtime(taklif.tugash_vaqti).strftime("%d.%m %H:%M"),
             })
         messages.success(request, "Bir martalik taklif havolasi yaratildi.")
 
@@ -769,9 +790,9 @@ def xarajat_qoshish(request):
             if not nomi:
                 continue
             kat_id = kategoriyalar[i] if i < len(kategoriyalar) and kategoriyalar[i] else None
-            miqdor = Decimal(miqdorlar[i] or "1") if i < len(miqdorlar) else Decimal("1")
+            miqdor = raqam(miqdorlar[i], "1") if i < len(miqdorlar) else Decimal("1")
             birlik = birliklar[i] if i < len(birliklar) and birliklar[i] else "dona"
-            narx = Decimal(narxlar[i] or "0") if i < len(narxlar) else Decimal("0")
+            narx = raqam(narxlar[i]) if i < len(narxlar) else Decimal("0")
 
             x = Xarajat.objects.create(
                 obyekt=obyekt,
@@ -787,7 +808,7 @@ def xarajat_qoshish(request):
                 obyekt,
                 request.user,
                 "Xarajat qo‘shildi",
-                f"«{x.mahsulot_nomi}»: {son(x.miqdor)} {x.get_birlik_display().lower()} × {son(x.dona_narxi)} = {son(x.jami_uzs)} so‘m",
+                f"{x.mahsulot_nomi} — {son(x.miqdor)} {x.get_birlik_display().lower()} × {son(x.dona_narxi)} = {son(x.jami_uzs)} so‘m",
             )
 
     return redirect(xavfsiz_referer(request) or "dashboard")
@@ -811,9 +832,9 @@ def xarajat_tahrirlash(request, pk):
                                                  xarajat.mahsulot_nomi).strip() or xarajat.mahsulot_nomi
         kat_id = request.POST.get("kategoriya")
         xarajat.kategoriya_id = int(kat_id) if kat_id else None
-        xarajat.miqdor = Decimal(request.POST.get("miqdor") or xarajat.miqdor)
+        xarajat.miqdor = raqam(request.POST.get("miqdor"), xarajat.miqdor)
         xarajat.birlik = request.POST.get("birlik") or xarajat.birlik
-        xarajat.dona_narxi = Decimal(request.POST.get("dona_narxi") or xarajat.dona_narxi)
+        xarajat.dona_narxi = raqam(request.POST.get("dona_narxi"), xarajat.dona_narxi)
         xarajat.izoh = request.POST.get("izoh", "").strip()
         xarajat.save()
 
@@ -821,7 +842,8 @@ def xarajat_tahrirlash(request, pk):
             obyekt,
             request.user,
             "Xarajat o‘zgartirildi",
-            f"«{eski_nom}» → «{xarajat.mahsulot_nomi}»: {son(eski_jami)} so‘m → {son(xarajat.jami_uzs)} so‘m",
+            (f"{eski_nom} → {xarajat.mahsulot_nomi}" if eski_nom != xarajat.mahsulot_nomi else xarajat.mahsulot_nomi)
+            + f" — {son(eski_jami)} so‘m → {son(xarajat.jami_uzs)} so‘m",
         )
         messages.success(request, "Xarajat o‘zgartirildi va logga yozildi.")
 
@@ -844,7 +866,7 @@ def xarajat_ochirish(request, pk):
             obyekt,
             request.user,
             "Xarajat o‘chirildi",
-            f"«{nom}» o‘chirildi: {son(jami)} so‘m",
+            f"{nom} — {son(jami)} so‘m",
         )
         messages.success(request, "Xarajat o‘chirildi va logga yozildi.")
 
@@ -859,8 +881,8 @@ def avans_qoshish(request):
             raise PermissionDenied("Sizda bu obyektga avans qo‘shish ruxsati yo‘q.")
 
         valyuta = request.POST.get("valyuta", "UZS")
-        kurs = Decimal(request.POST.get("kurs") or "1") if valyuta == "USD" else Decimal("1")
-        summa = Decimal(request.POST.get("summa") or "0")
+        kurs = raqam(request.POST.get("kurs"), "1") if valyuta == "USD" else Decimal("1")
+        summa = raqam(request.POST.get("summa"))
         izoh = request.POST.get("izoh", "").strip()
 
         avans = Avans.objects.create(
@@ -898,7 +920,7 @@ def avans_tahrirlash(request, pk):
 
         summa_raw = request.POST.get("summa")
         if summa_raw not in (None, ""):
-            avans.summa = Decimal(summa_raw)
+            avans.summa = raqam(summa_raw)
 
         valyuta_raw = request.POST.get("valyuta")
         if valyuta_raw in ("UZS", "USD"):
@@ -907,7 +929,7 @@ def avans_tahrirlash(request, pk):
         kurs_raw = request.POST.get("kurs")
         if avans.valyuta == "USD":
             if kurs_raw not in (None, ""):
-                avans.kurs = Decimal(kurs_raw)
+                avans.kurs = raqam(kurs_raw)
         else:
             avans.kurs = Decimal("1")
 
@@ -982,7 +1004,7 @@ def sozlamalar(request):
         nomi = request.POST.get("nomi", "").strip()
         if nomi:
             Kategoriya.objects.get_or_create(ega=request.user, nomi=nomi)
-            messages.success(request, f"«{nomi}» kategoriyasi qo‘shildi.")
+            messages.success(request, f"{nomi} kategoriyasi qo‘shildi.")
         return redirect("sozlamalar")
 
     kategoriyalar = Kategoriya.objects.filter(ega=request.user)

@@ -113,6 +113,10 @@ def log_matn_tozalash(matn):
     matn = _UZUN_SON.sub(lambda m: _son(m.group(0)), matn)
     matn = re.sub(r"\((\d[\d ,]*) UZS\) ", "", matn)
     matn = matn.replace(" USD)", " $)")
+    # Eski yozuvlardagi «Sement»: ... -> Sement — ...
+    matn = re.sub(r"«([^»]*)»:\s*", r"\1 — ", matn)
+    matn = re.sub(r"«([^»]*)» o‘chirildi:\s*", r"\1 — ", matn)
+    matn = re.sub(r"«([^»]*)»", r"\1", matn)
     return matn
 
 
@@ -157,11 +161,19 @@ def log_korinish(log):
             summa, summa_rang = f"−{oxirgi}", "text-neg"
         elif "avans" in turi:
             summa, summa_rang = f"+{oxirgi}", "text-pos"
+    # "Sement — 120 qop × ..." : nomi qalin, qolgani oddiy matn
+    nomi, qolgani = "", matn
+    if " — " in matn:
+        nomi, qolgani = matn.split(" — ", 1)
+    # Raqamlar qatorga bo'linib ketmasin: "9 800 000" bir butun turadi
+    qolgani = re.sub(r"(?<=\d) (?=\d{3}\b)", "\u00a0", qolgani)
     return {
         "icon": icon_nomi,
         "fon": fon,
         "matn_rang": matn_rang,
         "matn": matn,
+        "nomi": nomi,
+        "qolgani": qolgani,
         "summa": summa,
         "summa_rang": summa_rang,
     }

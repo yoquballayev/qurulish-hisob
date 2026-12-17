@@ -2126,7 +2126,39 @@ class YangiImkoniyatlarTest(TestCase):
         })
         loglar = list(AmalLogi.objects.filter(obyekt=self.obyekt).values_list("tavsilot", flat=True))
         self.assertIn("5 000 000 so‘m", loglar)
-        self.assertIn("«Sement»: 120 qop × 68 000 = 8 160 000 so‘m", loglar)
+        self.assertIn("Sement — 120 qop × 68 000 = 8 160 000 so‘m", loglar)
+        self.assertFalse(any("«" in l for l in loglar))
+
+    def test_summa_nuqta_bilan_yoziladi(self):
+        self.client.force_login(self.ega)
+        self.client.post(reverse("avans_qoshish"), {"obyekt": self.obyekt.id, "summa": "5.000.000", "valyuta": "UZS"})
+        self.client.post(reverse("avans_qoshish"), {
+            "obyekt": self.obyekt.id, "summa": "500", "valyuta": "USD", "kurs": "12.800",
+        })
+        self.client.post(reverse("xarajat_qoshish"), {
+            "obyekt": self.obyekt.id, "mahsulot_nomi[]": ["Sement", "Qum"], "miqdor[]": ["2,5", "1"],
+            "birlik[]": ["tonna", "dona"], "dona_narxi[]": ["1.250.000", "300.000,50"],
+        })
+        self.assertEqual(Avans.objects.get(valyuta="UZS").summa, Decimal("5000000"))
+        self.assertEqual(Avans.objects.get(valyuta="USD").kurs, Decimal("12800"))
+        sement = Xarajat.objects.get(mahsulot_nomi="Sement")
+        self.assertEqual((sement.miqdor, sement.dona_narxi), (Decimal("2.5"), Decimal("1250000")))
+        self.assertEqual(Xarajat.objects.get(mahsulot_nomi="Qum").dona_narxi, Decimal("300000.50"))
+
+        # Tahrirlashda ham
+        self.client.post(reverse("xarajat_tahrirlash", args=[sement.id]), {
+            "mahsulot_nomi": "Sement", "miqdor": "3", "birlik": "tonna", "dona_narxi": "1.300.000",
+        })
+        sement.refresh_from_db()
+        self.assertEqual(sement.dona_narxi, Decimal("1300000"))
+
+    def test_eski_tarix_yozuvlari_qoshtirnoqsiz(self):
+        from moliya.templatetags.ui import log_matn_tozalash
+        self.assertEqual(
+            log_matn_tozalash("«Sement»: 120 qop × 68 000 = 8 160 000 so‘m"),
+            "Sement — 120 qop × 68 000 = 8 160 000 so‘m",
+        )
+        self.assertEqual(log_matn_tozalash("«Qum» o‘chirildi: 5 000 so‘m"), "Qum — 5 000 so‘m")
 
 
 @override_settings(ROYXATDAN_OTISH_OCHIQ=False)

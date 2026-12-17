@@ -316,7 +316,7 @@
                             <p class="font-semibold {{ k.matn_rang }}">{{ l.amal_turi }}</p>
                             {% if k.summa %}<p class="num font-semibold whitespace-nowrap {{ k.summa_rang }}">{{ k.summa }}</p>{% endif %}
                         </div>
-                        <p class="mt-0.5 text-[15px] text-fg/90 break-words">{{ k.matn }}</p>
+                        <p class="mt-0.5 text-[15px] text-fg/90 break-words">{% if k.nomi %}<span class="font-medium text-fg">{{ k.nomi }}</span> <span class="text-faint">·</span> {% endif %}{{ k.qolgani }}</p>
                         <p class="mt-1 flex items-center gap-1.5 text-sm text-muted">
                             {% icon "user" "size-3.5" %}{{ l.foydalanuvchi.first_name|default:l.foydalanuvchi.username|default:"Noma’lum" }}
                             <span class="text-faint">·</span>
@@ -410,12 +410,12 @@
             <div class="space-y-2" id="taklifRoyxat">
                 {% for t in faol_takliflar %}
                 <div class="flex items-center justify-between gap-2 rounded-xl bg-subtle px-3 py-2" data-token="{{ t.token }}">
-                    <span class="text-sm text-muted truncate">{{ t.get_rol_display }} uchun havola</span>
+                    <span class="min-w-0"><span class="block text-sm font-medium truncate">{{ t.get_rol_display }} uchun havola</span><span class="block text-xs text-faint num">{{ t.tugash_vaqti|date:"d.m H:i" }} gacha</span></span>
                     <div class="flex shrink-0">
                         <button type="button" onclick="havolaNusxala('{{ t.token }}', this)" class="btn btn-sm btn-ghost text-accent-fg">
                             {% icon "copy" "size-4" %}<span>Nusxalash</span>
                         </button>
-                        <a href="#" onclick="return havolaTelegram('{{ t.token }}')" class="btn btn-sm btn-ghost text-[#229ed9]" aria-label="Telegram orqali yuborish">{% icon "send" "size-4" %}</a>
+                        <a href="#" onclick="return havolaTelegram('{{ t.token }}', '{{ t.get_rol_display|escapejs }}')" class="btn btn-sm btn-ghost text-[#229ed9]" aria-label="Telegram orqali yuborish">{% icon "send" "size-4" %}</a>
                     </div>
                 </div>
                 {% endfor %}
@@ -482,7 +482,7 @@
 
             <!-- Xavfli hudud -->
             <form method="POST" action="{% url 'obyekt_ochirish' obyekt.id %}"
-                  onsubmit="return confirm('«{{ obyekt.nomi }}» obyektini va unga tegishli barcha xarajat, avans va loglarni butunlay o‘chirmoqchimisiz?')"
+                  onsubmit="return confirm('{{ obyekt.nomi|escapejs }} obyektini va unga tegishli barcha xarajat, avans va loglarni butunlay o‘chirmoqchimisiz?')"
                   class="pt-4 border-t border-line">
                 {% csrf_token %}
                 <button type="submit" class="btn btn-danger w-full">
@@ -522,12 +522,12 @@
                         <option value="">Kategoriya (ixtiyoriy)</option>
                         {% for k in kategoriyalar %}<option value="{{ k.id }}">{{ k.nomi }}</option>{% endfor %}
                     </select>
-                    <div class="grid grid-cols-3 gap-2">
-                        <input type="number" step="0.01" name="miqdor[]" value="1" required placeholder="Miqdor" class="input num" inputmode="decimal">
-                        <select name="birlik[]" class="input">
+                    <div class="grid grid-cols-2 sm:grid-cols-[1fr_1fr_1.6fr] gap-2">
+                        <input type="text" data-son autocomplete="off" name="miqdor[]" value="1" required placeholder="Miqdor" aria-label="Miqdor" class="input num" inputmode="decimal">
+                        <select name="birlik[]" class="input" aria-label="Birlik">
                             {% for val, label in birliklar %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
                         </select>
-                        <input type="number" step="0.01" name="dona_narxi[]" required placeholder="Narxi" class="input num" inputmode="decimal">
+                        <input type="text" data-son autocomplete="off" name="dona_narxi[]" required placeholder="1 donasining narxi, so‘m" aria-label="Narxi" class="input num col-span-2 sm:col-span-1" inputmode="decimal">
                     </div>
                 </div>
             </div>
@@ -570,7 +570,7 @@
             <div class="grid grid-cols-3 gap-2">
                 <div>
                     <label class="label" for="xtMiqdor">Miqdor</label>
-                    <input type="number" step="0.01" id="xtMiqdor" name="miqdor" required class="input num" inputmode="decimal">
+                    <input type="text" data-son autocomplete="off" id="xtMiqdor" name="miqdor" required class="input num" inputmode="decimal">
                 </div>
                 <div>
                     <label class="label" for="xtBirlik">Birlik</label>
@@ -580,7 +580,7 @@
                 </div>
                 <div>
                     <label class="label" for="xtNarx">Narxi</label>
-                    <input type="number" step="0.01" id="xtNarx" name="dona_narxi" required class="input num" inputmode="decimal">
+                    <input type="text" data-son autocomplete="off" id="xtNarx" name="dona_narxi" required class="input num" inputmode="decimal">
                 </div>
             </div>
             <button type="submit" class="btn btn-primary btn-lg w-full">Yangilash</button>
@@ -603,7 +603,7 @@
             <div class="grid grid-cols-[1fr_auto] gap-2">
                 <div>
                     <label class="label">Summa</label>
-                    <input type="number" step="0.01" name="summa" required placeholder="0" class="input num" inputmode="decimal">
+                    <input type="text" data-son autocomplete="off" name="summa" required placeholder="0" class="input num" inputmode="decimal">
                 </div>
                 <div>
                     <label class="label">Valyuta</label>
@@ -615,7 +615,7 @@
             </div>
             <div id="kursBox" class="hidden">
                 <label class="label">Dollar kursi</label>
-                <input type="number" step="0.01" name="kurs" value="12800" placeholder="Dollar kursi" class="input num" inputmode="decimal">
+                <input type="text" data-son autocomplete="off" name="kurs" value="12800" placeholder="Dollar kursi" class="input num" inputmode="decimal">
             </div>
             <div>
                 <label class="label">Sana</label>
@@ -644,7 +644,7 @@
             <div class="grid grid-cols-[1fr_auto] gap-2">
                 <div>
                     <label class="label" for="atSumma">Summa</label>
-                    <input type="number" step="0.01" id="atSumma" name="summa" required class="input num" inputmode="decimal">
+                    <input type="text" data-son autocomplete="off" id="atSumma" name="summa" required class="input num" inputmode="decimal">
                 </div>
                 <div>
                     <label class="label" for="atValyuta">Valyuta</label>
@@ -656,7 +656,7 @@
             </div>
             <div id="atKursBox" class="hidden">
                 <label class="label" for="atKurs">Dollar kursi</label>
-                <input type="number" step="0.01" id="atKurs" name="kurs" class="input num" inputmode="decimal">
+                <input type="text" data-son autocomplete="off" id="atKurs" name="kurs" class="input num" inputmode="decimal">
             </div>
             <div>
                 <label class="label" for="atSana">Sana</label>
@@ -710,13 +710,13 @@
 <div id="davrYopishModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="davrYopishSarlavha">
     <div class="modal-panel">
         <div class="modal-head">
-            <h3 id="davrYopishSarlavha" class="font-semibold">«{{ joriy_davr.sarlavha }}»ni yopish</h3>
+            <h3 id="davrYopishSarlavha" class="font-semibold">Davrni yopish: {{ joriy_davr.sarlavha }}</h3>
             <button type="button" onclick="closeModal('davrYopishModal')" class="icon-btn -mr-2" aria-label="Yopish">{% icon "x" "size-5" %}</button>
         </div>
         <form method="POST" action="{% url 'davr_yopish' obyekt.id %}" class="modal-body space-y-4"
-              onsubmit="return confirm('«{{ joriy_davr.sarlavha }}» yopilsinmi? Hisob 0 dan boshlanadi.')">
+              onsubmit="return confirm('{{ joriy_davr.sarlavha|escapejs }} yopilsinmi? Hisob 0 dan boshlanadi.')">
             {% csrf_token %}
-            <p class="text-[15px]">Hisob <b>0 dan</b> boshlanadi. Eski yozuvlar o‘chmaydi: ularni «Hisob davri» ro‘yxatidan ko‘rish va Excelga yuklash mumkin.</p>
+            <p class="text-[15px]">Hisob <b>0 dan</b> boshlanadi. Eski yozuvlar o‘chmaydi: ularni <b>Hisob davri</b> ro‘yxatidan ko‘rish va Excelga yuklash mumkin.</p>
             <div class="rounded-xl bg-subtle px-4 py-3 flex items-center justify-between gap-3">
                 <span class="text-muted">Hozirgi qoldiq</span>
                 <span class="num font-semibold {% if jami.qoldiq < 0 %}text-neg{% elif jami.qoldiq > 0 %}text-pos{% endif %}">{{ jami.qoldiq|floatformat:0|intcomma }} so‘m</span>
@@ -762,7 +762,7 @@
         if (!ilkQator) return;
         const yangi = ilkQator.cloneNode(true);
         yangi.querySelectorAll('input').forEach(inp => {
-            inp.value = inp.name === 'miqdor[]' ? '1' : '';
+            if (inp.type !== 'hidden') inp.value = inp.name === 'miqdor[]' ? '1' : '';
         });
         yangi.querySelectorAll('select').forEach(sel => {
             sel.selectedIndex = 0;
@@ -777,18 +777,18 @@
         document.getElementById('xtSana').value = d.sana;
         document.getElementById('xtNomi').value = d.nomi;
         document.getElementById('xtKat').value = d.kat;
-        document.getElementById('xtMiqdor').value = d.miqdor;
+        sonQoy(document.getElementById('xtMiqdor'), d.miqdor);
         document.getElementById('xtBirlik').value = d.birlik;
-        document.getElementById('xtNarx').value = d.narx;
+        sonQoy(document.getElementById('xtNarx'), d.narx);
         openModal('xarajatTahrirModal');
     }
 
     function avansTahrirOch(btn) {
         const d = btn.dataset;
         document.getElementById('avansTahrirForm').action = `/avans/${d.id}/tahrirlash/`;
-        document.getElementById('atSumma').value = d.summa;
+        sonQoy(document.getElementById('atSumma'), d.summa);
         document.getElementById('atValyuta').value = d.valyuta;
-        document.getElementById('atKurs').value = d.kurs;
+        sonQoy(document.getElementById('atKurs'), d.kurs);
         document.getElementById('atKursBox').classList.toggle('hidden', d.valyuta !== 'USD');
         document.getElementById('atSana').value = d.sana;
         document.getElementById('atIzoh').value = d.izoh;
@@ -810,8 +810,12 @@
         }
     }
 
-    function havolaTelegram(token) {
-        const matn = encodeURIComponent('«{{ obyekt.nomi|escapejs }}» obyektiga taklif. Havolani oching:');
+    // Telegram xabari: 1-qatorda bosiladigan havola, keyin oddiy matn
+    function havolaTelegram(token, rol) {
+        const matn = encodeURIComponent(
+            'Assalomu alaykum! Sizni "{{ obyekt.nomi|escapejs }}" obyektiga ' + (rol ? rol.toLowerCase() + ' sifatida ' : '') +
+            'taklif qilyapman. Havolani bosing va ro‘yxatdan o‘ting. Havola bir marta ishlatiladi va 24 soat amal qiladi.'
+        );
         window.open('https://t.me/share/url?url=' + encodeURIComponent(havola(token)) + '&text=' + matn, '_blank', 'noopener');
         return false;
     }
@@ -835,15 +839,17 @@
             qator.className = 'flex items-center justify-between gap-2 rounded-xl bg-accent-soft px-3 py-2 ring-1 ring-accent/40';
             qator.dataset.token = d.token;
             qator.innerHTML = `
-                <span class="text-sm text-accent-fg font-medium truncate"></span>
+                <span class="min-w-0"><span class="block text-sm text-accent-fg font-medium truncate"></span><span class="block text-xs text-faint num"></span></span>
                 <div class="flex shrink-0">
                     <button type="button" class="btn btn-sm btn-ghost text-accent-fg">{% filter escapejs %}{% icon "copy" "size-4" %}{% endfilter %}<span>Nusxalash</span></button>
                     <a href="#" class="btn btn-sm btn-ghost text-[#229ed9]" aria-label="Telegram orqali yuborish">{% filter escapejs %}{% icon "send" "size-4" %}{% endfilter %}</a>
                 </div>`;
-            qator.querySelector('span').textContent = 'Yangi: ' + d.rol + ' uchun havola';
+            const yozuvlar = qator.querySelectorAll('span span');
+            yozuvlar[0].textContent = 'Yangi: ' + d.rol + ' uchun havola';
+            yozuvlar[1].textContent = (d.tugash || '') + ' gacha · nusxalandi';
             const nusxaTugma = qator.querySelector('button');
             nusxaTugma.addEventListener('click', () => havolaNusxala(d.token, nusxaTugma));
-            qator.querySelector('a').addEventListener('click', (ev) => { ev.preventDefault(); havolaTelegram(d.token); });
+            qator.querySelector('a').addEventListener('click', (ev) => { ev.preventDefault(); havolaTelegram(d.token, d.rol); });
             document.getElementById('taklifRoyxat').prepend(qator);
             havolaNusxala(d.token, nusxaTugma);
         } catch (err) {
