@@ -145,6 +145,22 @@
 <!-- CHIQIMLAR -->
 {% if ruxsat.xarajat_korish %}
 <div id="tabXarajat" class="mt-4">
+    {% if ustalar %}
+    <div class="card p-4 mb-3">
+        <div class="flex items-center justify-between gap-3">
+            <p class="font-semibold flex items-center gap-2"><span class="grid place-items-center size-8 rounded-lg bg-accent-soft text-accent-fg">{% icon "hard-hat" "size-4" %}</span>Usta haqlari</p>
+            <span class="num font-semibold text-neg">{{ ustalar_jami|floatformat:0|intcomma }} <span class="text-xs text-muted font-normal">so‘m</span></span>
+        </div>
+        <div class="mt-2 divide-y divide-line">
+            {% for u in ustalar %}
+            <div class="flex items-center justify-between gap-3 py-2.5 text-[15px]">
+                <span class="min-w-0 truncate">{{ u.usta }} <span class="text-faint text-sm">· {{ u.soni }} marta</span></span>
+                <span class="num font-medium shrink-0">{{ u.jami|floatformat:0|intcomma }}</span>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
     {% if xarajatlar %}
     <!-- Telefon / planshet: ro'yxat -->
     <div class="card divide-y divide-line lg:hidden">
@@ -153,13 +169,13 @@
             <div class="min-w-0 flex-1">
                 <p class="font-medium truncate">{{ x.mahsulot_nomi }}</p>
                 <p class="mt-1 text-sm text-muted line-clamp-2 num">
-                    {{ x.sana|date:"d.m.Y" }} · {{ x.miqdor|floatformat:-2 }} {{ x.birlik }} × {{ x.dona_narxi|floatformat:0|intcomma }}{% if x.kategoriya %} · {{ x.kategoriya.nomi }}{% endif %}{% if x.kiritgan_xodim %} · {{ x.kiritgan_xodim.first_name|default:x.kiritgan_xodim.username }}{% endif %}
+                    {{ x.sana|date:"d.m.Y" }} · {% if x.usta %}Usta: <span class="text-fg">{{ x.usta }}</span>{% else %}{{ x.miqdor|floatformat:-2 }} {{ x.birlik }} × {{ x.dona_narxi|floatformat:0|intcomma }}{% endif %}{% if x.kiritgan_xodim %} · {{ x.kiritgan_xodim.first_name|default:x.kiritgan_xodim.username }}{% endif %}
                 </p>
             </div>
             <span class="num font-semibold text-neg shrink-0">−{{ x.jami_uzs|floatformat:0|intcomma }}</span>
             {% if ruxsat.tahrirlash %}
             <div class="flex shrink-0 -mr-2">
-                <button type="button" data-id="{{ x.id }}" data-sana="{{ x.sana|date:'Y-m-d' }}" data-nomi="{{ x.mahsulot_nomi }}" data-kat="{{ x.kategoriya_id|default:'' }}" data-miqdor="{{ x.miqdor|unlocalize }}" data-birlik="{{ x.birlik }}" data-narx="{{ x.dona_narxi|unlocalize }}"
+                <button type="button" data-id="{{ x.id }}" data-sana="{{ x.sana|date:'Y-m-d' }}" data-nomi="{{ x.mahsulot_nomi }}" data-usta="{{ x.usta }}" data-miqdor="{{ x.miqdor|unlocalize }}" data-birlik="{{ x.birlik }}" data-narx="{{ x.dona_narxi|unlocalize }}"
                         onclick="xarajatTahrirOch(this)" class="icon-btn size-9" aria-label="Tahrirlash">{% icon "pencil" "size-4" %}</button>
                 <form method="POST" action="{% url 'xarajat_ochirish' x.id %}" onsubmit="return confirm('Xarajat o‘chirilsinmi?')">
                     {% csrf_token %}
@@ -178,7 +194,7 @@
             <tr class="text-left">
                 <th class="font-medium px-4 py-2.5 w-28">Sana</th>
                 <th class="font-medium px-4 py-2.5">Mahsulot / xizmat</th>
-                <th class="font-medium px-4 py-2.5">Kategoriya</th>
+                <th class="font-medium px-4 py-2.5">Usta</th>
                 <th class="font-medium px-4 py-2.5 text-right">Miqdor</th>
                 <th class="font-medium px-4 py-2.5 text-right">Narxi</th>
                 <th class="font-medium px-4 py-2.5 text-right">Jami</th>
@@ -191,7 +207,7 @@
             <tr class="hover:bg-subtle/60">
                 <td class="px-4 py-3 text-muted num">{{ x.sana|date:"d.m.Y" }}</td>
                 <td class="px-4 py-3 font-medium">{{ x.mahsulot_nomi }}</td>
-                <td class="px-4 py-3 text-muted">{{ x.kategoriya.nomi|default:"—" }}</td>
+                <td class="px-4 py-3 text-muted">{{ x.usta|default:"—" }}</td>
                 <td class="px-4 py-3 text-right num">{{ x.miqdor|floatformat:-2 }} <span class="text-muted">{{ x.birlik }}</span></td>
                 <td class="px-4 py-3 text-right num text-muted">{{ x.dona_narxi|floatformat:0|intcomma }}</td>
                 <td class="px-4 py-3 text-right num font-semibold text-neg">−{{ x.jami_uzs|floatformat:0|intcomma }}</td>
@@ -199,7 +215,7 @@
                 {% if ruxsat.tahrirlash %}
                 <td class="px-2 py-1.5">
                     <div class="flex justify-end">
-                        <button type="button" data-id="{{ x.id }}" data-sana="{{ x.sana|date:'Y-m-d' }}" data-nomi="{{ x.mahsulot_nomi }}" data-kat="{{ x.kategoriya_id|default:'' }}" data-miqdor="{{ x.miqdor|unlocalize }}" data-birlik="{{ x.birlik }}" data-narx="{{ x.dona_narxi|unlocalize }}"
+                        <button type="button" data-id="{{ x.id }}" data-sana="{{ x.sana|date:'Y-m-d' }}" data-nomi="{{ x.mahsulot_nomi }}" data-usta="{{ x.usta }}" data-miqdor="{{ x.miqdor|unlocalize }}" data-birlik="{{ x.birlik }}" data-narx="{{ x.dona_narxi|unlocalize }}"
                                 onclick="xarajatTahrirOch(this)" class="icon-btn size-9" title="Tahrirlash">{% icon "pencil" "size-4" %}</button>
                         <form method="POST" action="{% url 'xarajat_ochirish' x.id %}" onsubmit="return confirm('Xarajat o‘chirilsinmi?')">
                             {% csrf_token %}
@@ -416,6 +432,10 @@
                             {% icon "copy" "size-4" %}<span>Nusxalash</span>
                         </button>
                         <a href="#" onclick="return havolaTelegram('{{ t.token }}', '{{ t.get_rol_display|escapejs }}')" class="btn btn-sm btn-ghost text-[#229ed9]" aria-label="Telegram orqali yuborish">{% icon "send" "size-4" %}</a>
+                        <form method="POST" action="{% url 'taklif_bekor' t.token %}" class="taklif-bekor">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-sm btn-ghost text-muted hover:text-neg" aria-label="Havolani bekor qilish" title="Bekor qilish">{% icon "x" "size-4" %}</button>
+                        </form>
                     </div>
                 </div>
                 {% endfor %}
@@ -499,6 +519,8 @@
     </div>
 </div>
 
+<datalist id="ustaNomlari">{% for n in usta_nomlari %}<option value="{{ n }}">{% endfor %}</datalist>
+
 <!-- XARAJAT QO'SHISH -->
 {% if ruxsat.xarajat_qoshish %}
 <div id="xarajatModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="xarajatSarlavha">
@@ -510,18 +532,20 @@
         <form method="POST" action="{% url 'xarajat_qoshish' %}" class="modal-body space-y-4">
             {% csrf_token %}
             <input type="hidden" name="obyekt" value="{{ obyekt.id }}">
+            <input type="hidden" name="tur" id="xarajatTur" value="material">
+            <div class="seg flex" role="tablist" aria-label="Xarajat turi">
+                <button type="button" class="seg-item flex-1" data-tur="material" role="tab" aria-selected="true" onclick="xarajatTuri('material')">{% icon "receipt" "size-4" %}Material / xizmat</button>
+                <button type="button" class="seg-item flex-1" data-tur="usta" role="tab" aria-selected="false" onclick="xarajatTuri('usta')">{% icon "hard-hat" "size-4" %}Usta haqi</button>
+            </div>
             <div>
                 <label class="label">Sana</label>
                 <input type="date" name="sana" value="{{ bugun }}" class="input">
             </div>
 
+            <div id="materialQism" class="space-y-3">
             <div id="xarajatQatorlar" class="space-y-3">
                 <div class="rounded-lg border border-line bg-subtle/50 p-3 space-y-2.5">
                     <input type="text" name="mahsulot_nomi[]" required placeholder="Mahsulot / xizmat nomi" class="input">
-                    <select name="kategoriya[]" class="input">
-                        <option value="">Kategoriya (ixtiyoriy)</option>
-                        {% for k in kategoriyalar %}<option value="{{ k.id }}">{{ k.nomi }}</option>{% endfor %}
-                    </select>
                     <div class="grid grid-cols-2 sm:grid-cols-[1fr_1fr_1.6fr] gap-2">
                         <input type="text" data-son autocomplete="off" name="miqdor[]" value="1" required placeholder="Miqdor" aria-label="Miqdor" class="input num" inputmode="decimal">
                         <select name="birlik[]" class="input" aria-label="Birlik">
@@ -535,6 +559,22 @@
             <button type="button" onclick="yangiXarajatQator()" class="btn btn-ghost w-full border border-dashed border-line-strong">
                 {% icon "plus" "size-4" %}Yana mahsulot qatori
             </button>
+            </div>
+
+            <div id="ustaQism" class="hidden space-y-3">
+                <div>
+                    <label class="label" for="ustaIsmi">Usta ismi</label>
+                    <input type="text" id="ustaIsmi" name="usta" list="ustaNomlari" required disabled autocomplete="off" placeholder="Masalan: Akmal usta" class="input">
+                </div>
+                <div>
+                    <label class="label" for="ustaIsh">Nima ish uchun <span class="text-faint font-normal">(ixtiyoriy)</span></label>
+                    <input type="text" id="ustaIsh" name="ish_nomi" disabled placeholder="Masalan: Kafel yotqizish" class="input">
+                </div>
+                <div>
+                    <label class="label" for="ustaSumma">Berilgan pul, so‘m</label>
+                    <input type="text" data-son autocomplete="off" id="ustaSumma" name="usta_summa" required disabled placeholder="0" class="input num" inputmode="decimal">
+                </div>
+            </div>
 
             <button type="submit" class="btn btn-primary btn-lg w-full">Saqlash</button>
         </form>
@@ -561,11 +601,8 @@
                 <input type="text" id="xtNomi" name="mahsulot_nomi" required class="input">
             </div>
             <div>
-                <label class="label" for="xtKat">Kategoriya</label>
-                <select id="xtKat" name="kategoriya" class="input">
-                    <option value="">Kategoriya (ixtiyoriy)</option>
-                    {% for k in kategoriyalar %}<option value="{{ k.id }}">{{ k.nomi }}</option>{% endfor %}
-                </select>
+                <label class="label" for="xtUsta">Usta <span class="text-faint font-normal">(usta haqi bo‘lsa)</span></label>
+                <input type="text" id="xtUsta" name="usta" list="ustaNomlari" autocomplete="off" placeholder="Ismi" class="input">
             </div>
             <div class="grid grid-cols-3 gap-2">
                 <div>
@@ -607,15 +644,19 @@
                 </div>
                 <div>
                     <label class="label">Valyuta</label>
-                    <select name="valyuta" onchange="document.getElementById('kursBox').classList.toggle('hidden', this.value !== 'USD')" class="input w-32">
+                    <select name="valyuta" onchange="valyutaTanlandi(this, 'kursBox', 'aKurs', 'aKursIzoh', false)" class="input w-32">
                         <option value="UZS">So‘m (UZS)</option>
                         <option value="USD">Dollar ($)</option>
                     </select>
                 </div>
             </div>
             <div id="kursBox" class="hidden">
-                <label class="label">Dollar kursi</label>
-                <input type="text" data-son autocomplete="off" name="kurs" value="12800" placeholder="Dollar kursi" class="input num" inputmode="decimal">
+                <div class="flex items-center justify-between">
+                    <label class="label" for="aKurs">Dollar kursi</label>
+                    <button type="button" onclick="dollarKursiQoy('aKurs', 'aKursIzoh', true)" class="text-sm text-accent-fg font-medium -mt-1.5">Bugungi kurs</button>
+                </div>
+                <input type="text" data-son autocomplete="off" id="aKurs" name="kurs" placeholder="Masalan: 12.800" class="input num" inputmode="decimal">
+                <p id="aKursIzoh" class="text-xs text-muted mt-1.5"></p>
             </div>
             <div>
                 <label class="label">Sana</label>
@@ -648,15 +689,19 @@
                 </div>
                 <div>
                     <label class="label" for="atValyuta">Valyuta</label>
-                    <select id="atValyuta" name="valyuta" onchange="document.getElementById('atKursBox').classList.toggle('hidden', this.value !== 'USD')" class="input w-32">
+                    <select id="atValyuta" name="valyuta" onchange="valyutaTanlandi(this, 'atKursBox', 'atKurs', 'atKursIzoh', false)" class="input w-32">
                         <option value="UZS">So‘m (UZS)</option>
                         <option value="USD">Dollar ($)</option>
                     </select>
                 </div>
             </div>
             <div id="atKursBox" class="hidden">
-                <label class="label" for="atKurs">Dollar kursi</label>
+                <div class="flex items-center justify-between">
+                    <label class="label" for="atKurs">Dollar kursi</label>
+                    <button type="button" onclick="dollarKursiQoy('atKurs', 'atKursIzoh', true)" class="text-sm text-accent-fg font-medium -mt-1.5">Bugungi kurs</button>
+                </div>
                 <input type="text" data-son autocomplete="off" id="atKurs" name="kurs" class="input num" inputmode="decimal">
+                <p id="atKursIzoh" class="text-xs text-muted mt-1.5"></p>
             </div>
             <div>
                 <label class="label" for="atSana">Sana</label>
@@ -776,7 +821,7 @@
         document.getElementById('xarajatTahrirForm').action = `/xarajat/${d.id}/tahrirlash/`;
         document.getElementById('xtSana').value = d.sana;
         document.getElementById('xtNomi').value = d.nomi;
-        document.getElementById('xtKat').value = d.kat;
+        document.getElementById('xtUsta').value = d.usta || '';
         sonQoy(document.getElementById('xtMiqdor'), d.miqdor);
         document.getElementById('xtBirlik').value = d.birlik;
         sonQoy(document.getElementById('xtNarx'), d.narx);
@@ -789,6 +834,8 @@
         sonQoy(document.getElementById('atSumma'), d.summa);
         document.getElementById('atValyuta').value = d.valyuta;
         sonQoy(document.getElementById('atKurs'), d.kurs);
+        document.getElementById('atKurs').dataset.qolda = '1';
+        document.getElementById('atKursIzoh').textContent = '';
         document.getElementById('atKursBox').classList.toggle('hidden', d.valyuta !== 'USD');
         document.getElementById('atSana').value = d.sana;
         document.getElementById('atIzoh').value = d.izoh;
@@ -796,6 +843,66 @@
     }
 
     const havola = token => window.location.origin + '/join/' + token + '/';
+
+    // Xarajat oynasi: Material yoki Usta haqi
+    function xarajatTuri(tur) {
+        document.getElementById('xarajatTur').value = tur;
+        document.querySelectorAll('#xarajatModal [data-tur]').forEach(b => b.setAttribute('aria-selected', b.dataset.tur === tur ? 'true' : 'false'));
+        [['materialQism', 'material'], ['ustaQism', 'usta']].forEach(([id, t]) => {
+            const qism = document.getElementById(id);
+            qism.classList.toggle('hidden', t !== tur);
+            qism.querySelectorAll('input, select').forEach(el => { el.disabled = t !== tur; });
+        });
+        const birinchi = document.querySelector(tur === 'usta' ? '#ustaIsmi' : '#xarajatQatorlar input');
+        if (birinchi && window.matchMedia('(min-width: 640px)').matches) birinchi.focus();
+    }
+
+    // Dollar kursi: Markaziy bankdan avtomatik, lekin qo'lda o'zgartirsa bo'ladi
+    document.querySelectorAll('#aKurs, #atKurs').forEach(el => el.addEventListener('input', () => { el.dataset.qolda = '1'; }));
+
+    async function dollarKursiQoy(inputId, izohId, majburiy) {
+        const inp = document.getElementById(inputId), izoh = document.getElementById(izohId);
+        if (!inp) return;
+        if (!majburiy && inp.value && inp.dataset.qolda) return;
+        izoh.textContent = 'Kurs olinmoqda…';
+        try {
+            const javob = await fetch('{% url "dollar_kursi" %}', { credentials: 'same-origin' });
+            const d = await javob.json();
+            if (!d.ok) throw new Error('kurs yo‘q');
+            sonQoy(inp, d.kurs);
+            delete inp.dataset.qolda;
+            izoh.textContent = (d.manba === 'Markaziy bank' ? 'Markaziy bank kursi' : 'Oxirgi ma’lum kurs') +
+                (d.sana ? ' (' + d.sana + ')' : '') + '. Kerak bo‘lsa o‘zgartiring.';
+        } catch (err) {
+            izoh.textContent = 'Kursni avtomatik olib bo‘lmadi, qo‘lda yozing.';
+        }
+    }
+
+    function valyutaTanlandi(select, boxId, inputId, izohId, majburiy) {
+        const dollar = select.value === 'USD';
+        document.getElementById(boxId).classList.toggle('hidden', !dollar);
+        document.getElementById(inputId).required = dollar;
+        if (dollar && !document.getElementById(inputId).value) dollarKursiQoy(inputId, izohId, majburiy);
+    }
+
+    // Taklif havolasini bekor qilish (sahifa yangilanmaydi)
+    document.addEventListener('submit', async (e) => {
+        const forma = e.target.closest('form.taklif-bekor');
+        if (!forma) return;
+        e.preventDefault();
+        if (!confirm('Havola bekor qilinsinmi? U orqali endi hech kim kira olmaydi.')) return;
+        const csrf = document.querySelector('#taklifForma [name=csrfmiddlewaretoken]').value;
+        try {
+            const javob = await fetch(forma.action, {
+                method: 'POST', credentials: 'same-origin',
+                headers: { 'X-Requested-With': 'fetch', 'X-CSRFToken': csrf },
+            });
+            if (!javob.ok) throw new Error(javob.status);
+            forma.closest('[data-token]').remove();
+        } catch (err) {
+            alert('Bekor qilib bo‘lmadi. Sahifani yangilab, qayta urinib ko‘ring.');
+        }
+    });
 
     function havolaNusxala(token, btn) {
         const matn = btn.querySelector('span');
@@ -812,10 +919,7 @@
 
     // Telegram xabari: 1-qatorda bosiladigan havola, keyin oddiy matn
     function havolaTelegram(token, rol) {
-        const matn = encodeURIComponent(
-            'Assalomu alaykum! Sizni "{{ obyekt.nomi|escapejs }}" obyektiga ' + (rol ? rol.toLowerCase() + ' sifatida ' : '') +
-            'taklif qilyapman. Havolani bosing va ro‘yxatdan o‘ting. Havola bir marta ishlatiladi va 24 soat amal qiladi.'
-        );
+        const matn = encodeURIComponent("🏗 BOBUR'S PROJECT\n{{ obyekt.nomi|escapejs }} obyektiga taklif. Havolani oching.");
         window.open('https://t.me/share/url?url=' + encodeURIComponent(havola(token)) + '&text=' + matn, '_blank', 'noopener');
         return false;
     }
@@ -843,7 +947,9 @@
                 <div class="flex shrink-0">
                     <button type="button" class="btn btn-sm btn-ghost text-accent-fg">{% filter escapejs %}{% icon "copy" "size-4" %}{% endfilter %}<span>Nusxalash</span></button>
                     <a href="#" class="btn btn-sm btn-ghost text-[#229ed9]" aria-label="Telegram orqali yuborish">{% filter escapejs %}{% icon "send" "size-4" %}{% endfilter %}</a>
+                    <form method="POST" class="taklif-bekor"><button type="submit" class="btn btn-sm btn-ghost text-muted hover:text-neg" aria-label="Havolani bekor qilish" title="Bekor qilish">{% filter escapejs %}{% icon "x" "size-4" %}{% endfilter %}</button></form>
                 </div>`;
+            qator.querySelector('form.taklif-bekor').action = d.bekor_url;
             const yozuvlar = qator.querySelectorAll('span span');
             yozuvlar[0].textContent = 'Yangi: ' + d.rol + ' uchun havola';
             yozuvlar[1].textContent = (d.tugash || '') + ' gacha · nusxalandi';

@@ -8,6 +8,9 @@ from .views import otp_tekshir_va_tasdiqla, otp_cache_key
 from django.core.cache import cache
 
 from django.contrib.auth import get_user_model
+import io
+from unittest import mock
+
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -2159,6 +2162,117 @@ class YangiImkoniyatlarTest(TestCase):
             "Sement — 120 qop × 68 000 = 8 160 000 so‘m",
         )
         self.assertEqual(log_matn_tozalash("«Qum» o‘chirildi: 5 000 so‘m"), "Qum — 5 000 so‘m")
+
+
+class UstaKursHavolaTest(TestCase):
+    """Usta haqi, avtomatik dollar kursi va taklif havolasini bekor qilish."""
+
+    def setUp(self):
+        cache.clear()
+        self.ega = User.objects.create_user(username="998901112233", password="password123", first_name="Bobur")
+        self.usta = User.objects.create_user(username="998904445566", password="password123", first_name="Usta")
+        self.obyekt = Obyekt.objects.create(nomi="Yunusobod", ega=self.ega)
+        for user, rol in ((self.ega, "egasi"), (self.usta, "usta")):
+            ObyektAzosi.objects.create(
+                obyekt=self.obyekt, foydalanuvchi=user, rol=rol, **ObyektAzosi.standart_ruxsatlar(rol)
+            )
+        self.client.force_login(self.ega)
+
+    def tearDown(self):
+        cache.clear()
+
+    def test_usta_haqi_yoziladi_va_jamlanadi(self):
+        url = reverse("xarajat_qoshish")
+        for summa in ("4.500.000", "1.500.000"):
+            self.client.post(url, {
+                "obyekt": self.obyekt.id, "tur": "usta", "usta": "Akmal usta",
+                "ish_nomi": "Kafel yotqizish", "usta_summa": summa,
+            })
+        self.client.post(url, {"obyekt": self.obyekt.id, "tur": "usta", "usta": "Bobur", "usta_summa": "700.000"})
+        # Ismsiz yoki summasiz yozilmaydi
+        self.client.post(url, {"obyekt": self.obyekt.id, "tur": "usta", "usta": "", "usta_summa": "100"})
+
+        self.assertEqual(Xarajat.objects.filter(obyekt=self.obyekt).count(), 3)
+        x = Xarajat.objects.filter(usta="Bobur").get()
+        self.assertEqual((x.mahsulot_nomi, x.birlik, x.jami_uzs), ("Usta haqi", "xizmat", Decimal("700000")))
+
+        res = self.client.get(reverse("obyekt_detail", args=[self.obyekt.id]))
+        ustalar = res.context["ustalar"]
+        self.assertEqual(ustalar[0]["usta"], "Akmal usta")
+        self.assertEqual(ustalar[0]["jami"], Decimal("6000000"))
+        self.assertEqual(ustalar[0]["soni"], 2)
+        self.assertEqual(res.context["ustalar_jami"], Decimal("6700000"))
+        self.assertContains(res, "Usta haqlari")
+        self.assertIn("Akmal usta — Kafel yotqizish: 4 500 000 so‘m",
+                      AmalLogi.objects.values_list("tavsilot", flat=True))
+
+    def test_tahrirlashda_kategoriya_saqlanadi_usta_ozgaradi(self):
+        kat = Kategoriya.objects.create(ega=self.ega, nomi="Material")
+        x = Xarajat.objects.create(obyekt=self.obyekt, mahsulot_nomi="Sement", dona_narxi=Decimal("1000"), kategoriya=kat)
+        self.client.post(reverse("xarajat_tahrirlash", args=[x.id]), {
+            "mahsulot_nomi": "Sement", "miqdor": "1", "birlik": "dona", "dona_narxi": "1.000", "usta": "Akmal",
+        })
+        x.refresh_from_db()
+        self.assertEqual((x.kategoriya_id, x.usta), (kat.id, "Akmal"))
+
+    def test_excelda_usta_ustuni(self):
+        Xarajat.objects.create(obyekt=self.obyekt, mahsulot_nomi="Kafel", usta="Akmal", dona_narxi=Decimal("1000"))
+        res = self.client.get(reverse("excel_export_obyekt", args=[self.obyekt.id]))
+        ws = openpyxl.load_workbook(io.BytesIO(res.content)).active
+        qiymatlar = [c.value for row in ws.iter_rows() for c in row]
+        self.assertIn("Usta", qiymatlar)
+        self.assertIn("Akmal", qiymatlar)
+
+    @mock.patch("moliya.kurs._cbu_dan_olish")
+    def test_dollar_kursi_avtomatik(self, cbu):
+        cbu.return_value = {"kurs": "12850.25", "sana": "18.12.2026", "manba": "Markaziy bank"}
+        javob = self.client.get(reverse("dollar_kursi")).json()
+        self.assertEqual(javob, {"ok": True, "kurs": "12850.25", "sana": "18.12.2026", "manba": "Markaziy bank"})
+
+        # Kurs yozilmasa, Markaziy bank kursi olinadi; yozilsa, o'shanisi
+        self.client.post(reverse("avans_qoshish"), {"obyekt": self.obyekt.id, "summa": "100", "valyuta": "USD"})
+        self.client.post(reverse("avans_qoshish"), {"obyekt": self.obyekt.id, "summa": "200", "valyuta": "USD", "kurs": "13.000"})
+        self.assertEqual(Avans.objects.get(summa=100).kurs, Decimal("12850.25"))
+        self.assertEqual(Avans.objects.get(summa=200).kurs, Decimal("13000"))
+        self.assertEqual(cbu.call_count, 1)  # keshdan olinadi
+
+    @mock.patch("moliya.kurs._cbu_dan_olish", side_effect=OSError("tarmoq yo‘q"))
+    def test_dollar_kursi_sayt_ishlamasa(self, cbu):
+        self.assertEqual(self.client.get(reverse("dollar_kursi")).json(), {"ok": False})
+        Avans.objects.create(obyekt=self.obyekt, summa=Decimal("10"), valyuta="USD", kurs=Decimal("12700"))
+        cache.clear()
+        javob = self.client.get(reverse("dollar_kursi")).json()
+        self.assertEqual((javob["kurs"], javob["manba"]), ("12700.00", "oxirgi avans"))
+
+    def test_kurs_formati(self):
+        from moliya import kurs as kurs_moduli
+
+        class Javob(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        matn = b'[{"id":69,"Code":"840","Ccy":"USD","Nominal":"1","Rate":"12345.67","Date":"18.12.2026"}]'
+        with mock.patch("moliya.kurs.urllib.request.urlopen", return_value=Javob(matn)):
+            self.assertEqual(kurs_moduli._cbu_dan_olish(),
+                             {"kurs": "12345.67", "sana": "18.12.2026", "manba": "Markaziy bank"})
+
+    def test_taklif_havolasini_bekor_qilish(self):
+        taklif = TaklifHavolasi.objects.create(obyekt=self.obyekt, yaratgan=self.ega, rol="klient", token="abc123")
+        url = reverse("taklif_bekor", args=[taklif.token])
+        self.assertEqual(self.client.get(url).status_code, 405)
+
+        self.client.force_login(self.usta)
+        self.assertEqual(self.client.post(url).status_code, 403)
+        self.assertTrue(TaklifHavolasi.objects.filter(pk=taklif.pk).exists())
+
+        self.client.force_login(self.ega)
+        javob = self.client.post(url, HTTP_X_REQUESTED_WITH="fetch")
+        self.assertEqual(javob.json(), {"ok": True})
+        self.assertFalse(TaklifHavolasi.objects.filter(pk=taklif.pk).exists())
+        self.assertEqual(self.client.get(reverse("taklif_qabul_qilish", args=["abc123"])).status_code in (302, 404), True)
 
 
 @override_settings(ROYXATDAN_OTISH_OCHIQ=False)

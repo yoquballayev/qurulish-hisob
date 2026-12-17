@@ -123,6 +123,7 @@ def log_matn_tozalash(matn):
 # (kalit so'z, belgi, fon, matn rangi)
 _LOG_TURLARI = [
     ("davr", "history", "bg-accent-soft text-accent-fg", "text-accent-fg"),
+    ("usta", "hard-hat", "bg-neg-soft text-neg", ""),
     ("xarajat", "receipt", "bg-neg-soft text-neg", ""),
     ("avans", "banknote", "bg-pos-soft text-pos", ""),
     ("a’zo", "users", "bg-subtle text-muted", ""),
@@ -157,7 +158,7 @@ def log_korinish(log):
             summa, summa_rang = oxirgi, "text-muted line-through"
         elif ozgardi:
             summa, summa_rang = f"→ {oxirgi}", "text-accent-fg"
-        elif "xarajat" in turi:
+        elif "xarajat" in turi or "usta" in turi:
             summa, summa_rang = f"−{oxirgi}", "text-neg"
         elif "avans" in turi:
             summa, summa_rang = f"+{oxirgi}", "text-pos"

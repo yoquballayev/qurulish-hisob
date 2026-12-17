@@ -17,7 +17,7 @@ from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Count, Q, Sum
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import Resolver404, resolve, reverse
@@ -25,6 +25,7 @@ from django.utils import timezone
 import openpyxl
 from openpyxl.styles import Alignment, Font, PatternFill
 
+from .kurs import dollar_kursi
 from .models import (
     AmalLogi, Avans, HisobDavri, Kategoriya, Obyekt, ObyektAzosi, TaklifHavolasi, TelegramOTP, Xarajat,
 )
@@ -528,6 +529,12 @@ def obyekt_detail(request, pk):
     jami["qoldiq"] = jami["avans"] - jami["xarajat"]
 
     xarajatlar = xarajat_qs.select_related("kategoriya", "kiritgan_xodim").order_by("-sana", "-id")
+    # Usta haqlari: kimga qancha to'langan (tanlangan davr / butun loyiha)
+    ustalar = list(
+        xarajat_qs.exclude(usta="").values("usta")
+        .annotate(jami=Sum("jami_uzs"), soni=Count("id")).order_by("-jami")
+    )
+    usta_nomlari = sorted(set(obyekt.xarajatlar.exclude(usta="").values_list("usta", flat=True)))
     avanslar = avans_qs.select_related("kiritgan_xodim").order_by("-sana", "-id")
     loglar = list(obyekt.loglar.select_related("foydalanuvchi")[:100])
     for lg in loglar:
@@ -551,6 +558,9 @@ def obyekt_detail(request, pk):
         "loglar": loglar,
         "azolar": azolar,
         "faol_takliflar": faol_takliflar,
+        "ustalar": ustalar,
+        "ustalar_jami": sum((u["jami"] for u in ustalar), Decimal("0")),
+        "usta_nomlari": usta_nomlari,
         "rol_tanlovi": ObyektAzosi.ROL_TANLOVI,
         "kategoriyalar": Kategoriya.objects.filter(Q(ega=request.user) | Q(ega__isnull=True)),
         "birliklar": Xarajat.BIRLIK_TANLOVI,
@@ -741,6 +751,30 @@ def azo_ochirish(request, azo_id):
 
 
 @login_required
+@require_POST
+def taklif_bekor(request, token):
+    """Taklif havolasini bekor qilish (noto‘g‘ri odamga yuborilgan bo‘lsa)."""
+    taklif = get_object_or_404(TaklifHavolasi, token=token)
+    obyekt, ruxsat = get_obyekt_va_ruxsat(request.user, taklif.obyekt_id)
+    if not ruxsat["egami"]:
+        raise PermissionDenied("Faqat obyekt egasi havolani bekor qila oladi.")
+    taklif.delete()
+    if fetch_sorovmi(request):
+        return JsonResponse({"ok": True})
+    messages.success(request, "Taklif havolasi bekor qilindi.")
+    return redirect(obyekt_url(obyekt.id, "guruh"))
+
+
+@login_required
+def dollar_kursi_json(request):
+    """Bugungi dollar kursi (Markaziy bank). Avans oynasida avtomatik qo‘yiladi."""
+    kurs = dollar_kursi()
+    if not kurs:
+        return JsonResponse({"ok": False})
+    return JsonResponse({"ok": True, "kurs": str(kurs["kurs"]), "sana": kurs["sana"], "manba": kurs["manba"]})
+
+
+@login_required
 def taklif_yaratish(request, obyekt_id):
     obyekt, ruxsat = get_obyekt_va_ruxsat(request.user, obyekt_id)
     if not ruxsat["egami"]:
@@ -763,6 +797,7 @@ def taklif_yaratish(request, obyekt_id):
                 "token": taklif.token,
                 "rol": taklif.get_rol_display(),
                 "tugash": timezone.localtime(taklif.tugash_vaqti).strftime("%d.%m %H:%M"),
+                "bekor_url": reverse("taklif_bekor", args=[taklif.token]),
             })
         messages.success(request, "Bir martalik taklif havolasi yaratildi.")
 
@@ -779,6 +814,21 @@ def xarajat_qoshish(request):
             raise PermissionDenied("Sizda bu obyektga xarajat qo‘shish ruxsati yo‘q.")
 
         sana = request.POST.get("sana") or timezone.localdate()
+
+        if request.POST.get("tur") == "usta":
+            usta = request.POST.get("usta", "").strip()[:120]
+            summa = raqam(request.POST.get("usta_summa"))
+            if usta and summa > 0:
+                ish = request.POST.get("ish_nomi", "").strip() or "Usta haqi"
+                Xarajat.objects.create(
+                    obyekt=obyekt, sana=sana, mahsulot_nomi=ish, usta=usta,
+                    miqdor=Decimal("1"), birlik="xizmat", dona_narxi=summa, kiritgan_xodim=request.user,
+                )
+                log_yoz(obyekt, request.user, "Usta haqi to‘landi", f"{usta} — {ish}: {son(summa)} so‘m")
+            else:
+                messages.error(request, "Usta ismi va summasini kiriting.")
+            return redirect(xavfsiz_referer(request) or "dashboard")
+
         nomlar = request.POST.getlist("mahsulot_nomi[]")
         kategoriyalar = request.POST.getlist("kategoriya[]")
         miqdorlar = request.POST.getlist("miqdor[]")
@@ -830,8 +880,11 @@ def xarajat_tahrirlash(request, pk):
             xarajat.sana = sana
         xarajat.mahsulot_nomi = request.POST.get("mahsulot_nomi",
                                                  xarajat.mahsulot_nomi).strip() or xarajat.mahsulot_nomi
-        kat_id = request.POST.get("kategoriya")
-        xarajat.kategoriya_id = int(kat_id) if kat_id else None
+        if "kategoriya" in request.POST:
+            kat_id = request.POST.get("kategoriya")
+            xarajat.kategoriya_id = int(kat_id) if kat_id else None
+        if "usta" in request.POST:
+            xarajat.usta = request.POST.get("usta", "").strip()[:120]
         xarajat.miqdor = raqam(request.POST.get("miqdor"), xarajat.miqdor)
         xarajat.birlik = request.POST.get("birlik") or xarajat.birlik
         xarajat.dona_narxi = raqam(request.POST.get("dona_narxi"), xarajat.dona_narxi)
@@ -881,7 +934,13 @@ def avans_qoshish(request):
             raise PermissionDenied("Sizda bu obyektga avans qo‘shish ruxsati yo‘q.")
 
         valyuta = request.POST.get("valyuta", "UZS")
-        kurs = raqam(request.POST.get("kurs"), "1") if valyuta == "USD" else Decimal("1")
+        kurs = Decimal("1")
+        if valyuta == "USD":
+            if request.POST.get("kurs"):
+                kurs = raqam(request.POST.get("kurs"))
+            else:
+                bugungi = dollar_kursi()
+                kurs = bugungi["kurs"] if bugungi else Decimal("1")
         summa = raqam(request.POST.get("summa"))
         izoh = request.POST.get("izoh", "").strip()
 
@@ -930,6 +989,10 @@ def avans_tahrirlash(request, pk):
         if avans.valyuta == "USD":
             if kurs_raw not in (None, ""):
                 avans.kurs = raqam(kurs_raw)
+            elif not avans.kurs or avans.kurs == 1:
+                bugungi = dollar_kursi()
+                if bugungi:
+                    avans.kurs = bugungi["kurs"]
         else:
             avans.kurs = Decimal("1")
 
@@ -1130,7 +1193,7 @@ def excel_export(request, pk=None):
 
         sarlavha_qator("CHIQIM (XARAJATLAR)", chiqim_fill)
         ustun_sarlavhalari(
-            ["Sana", "Kategoriya", "Mahsulot / Xizmat", "Miqdor", "Birlik", "Narxi (so‘m)", "Kiritgan", "Jami (so‘m)"],
+            ["Sana", "Usta", "Mahsulot / Xizmat", "Miqdor", "Birlik", "Narxi (so‘m)", "Kiritgan", "Jami (so‘m)"],
             chiqim_fill,
         )
         for x in xarajatlar.select_related("kategoriya", "kiritgan_xodim").order_by("sana", "id"):
@@ -1138,7 +1201,7 @@ def excel_export(request, pk=None):
             xarajat_sum += qator_jami
             ws.append([
                 x.sana.strftime("%d.%m.%Y"),
-                x.kategoriya.nomi if x.kategoriya else "-",
+                x.usta or "-",
                 x.mahsulot_nomi,
                 float(x.miqdor),
                 x.birlik,

@@ -4,7 +4,7 @@
 
 {% block content %}
 <h1 class="text-2xl font-semibold tracking-tight">Sozlamalar</h1>
-<p class="text-sm text-muted mt-1">Ko‘rinish, kategoriyalar va eksport</p>
+<p class="text-sm text-muted mt-1">Ko‘rinish va eksport</p>
 
 {% include "moliya/_messages.html" with extra_class="mt-5" %}
 
@@ -37,35 +37,6 @@
                 <span class="text-faint">{% icon "chevron-right" "size-4" %}</span>
             </a>
             {% endif %}
-        </div>
-    </div>
-
-    <!-- Kategoriyalar -->
-    <div class="card p-5 space-y-4">
-        <div>
-            <h3 class="font-semibold">Xarajat kategoriyalari</h3>
-            <p class="text-sm text-muted mt-0.5">Xarajatlarni guruhlash uchun o‘z kategoriyalaringiz.</p>
-        </div>
-        <form method="POST" class="flex gap-2">
-            {% csrf_token %}
-            <input type="text" name="nomi" required placeholder="Masalan: Santexnika, Usta haqi..." class="input flex-1 min-w-0" aria-label="Kategoriya nomi">
-            <button type="submit" class="btn btn-primary shrink-0">{% icon "plus" "size-4" %}<span class="hidden sm:inline">Qo‘shish</span></button>
-        </form>
-
-        <div class="divide-y divide-line border-t border-line">
-            {% for k in kategoriyalar %}
-            <div class="flex items-center justify-between gap-3 py-2.5">
-                <span class="flex items-center gap-2 text-sm min-w-0">
-                    <span class="text-faint">{% icon "tag" "size-4" %}</span><span class="truncate">{{ k.nomi }}</span>
-                </span>
-                <form method="POST" action="{% url 'kategoriya_ochirish' k.id %}" onsubmit="return confirm('Kategoriya o‘chirilsinmi?')">
-                    {% csrf_token %}
-                    <button type="submit" class="icon-btn size-8 hover:text-neg" aria-label="O‘chirish">{% icon "trash-2" "size-4" %}</button>
-                </form>
-            </div>
-            {% empty %}
-            <p class="text-sm text-muted py-4">Hali shaxsiy kategoriya yo‘q</p>
-            {% endfor %}
         </div>
     </div>
 </div>

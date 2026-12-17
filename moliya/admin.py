@@ -47,9 +47,9 @@ class AvansAdmin(ModelAdmin):
 
 @admin.register(Xarajat)
 class XarajatAdmin(ModelAdmin):
-    list_display = ("obyekt", "davr", "sana", "mahsulot_nomi", "kategoriya", "miqdor", "birlik", "dona_narxi", "jami_uzs")
+    list_display = ("obyekt", "davr", "sana", "mahsulot_nomi", "usta", "miqdor", "birlik", "dona_narxi", "jami_uzs")
     list_filter = ("obyekt", "kategoriya", "sana")
-    search_fields = ("mahsulot_nomi", "obyekt__nomi", "izoh")
+    search_fields = ("mahsulot_nomi", "usta", "obyekt__nomi", "izoh")
 
 
 @admin.register(TelegramOTP)

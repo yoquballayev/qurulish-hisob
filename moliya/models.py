@@ -321,6 +321,10 @@ class Xarajat(models.Model):
     )
     sana = models.DateField(default=timezone.localdate, verbose_name="Sana")
     mahsulot_nomi = models.CharField(max_length=255, verbose_name="Mahsulot / Xizmat")
+    usta = models.CharField(
+        max_length=120, blank=True, db_index=True, verbose_name="Usta (kimga to‘landi)",
+        help_text="Usta haqi bo‘lsa, pulni olgan ustaning ismi",
+    )
     miqdor = models.DecimalField(
         max_digits=14, decimal_places=2, default=Decimal("1"), verbose_name="Miqdor"
     )

@@ -17,6 +17,8 @@ urlpatterns = [
     path("azo/<int:azo_id>/ochirish/", views.azo_ochirish, name="azo_ochirish"),
     path("obyekt/<int:obyekt_id>/taklif/", views.taklif_yaratish, name="taklif_yaratish"),
     path("join/<str:token>/", views.taklif_qabul_qilish, name="taklif_qabul_qilish"),
+    path("taklif/<str:token>/bekor/", views.taklif_bekor, name="taklif_bekor"),
+    path("kurs/dollar/", views.dollar_kursi_json, name="dollar_kursi"),
 
     path("xarajat/qoshish/", views.xarajat_qoshish, name="xarajat_qoshish"),
     path("xarajat/<int:pk>/tahrirlash/", views.xarajat_tahrirlash, name="xarajat_tahrirlash"),
