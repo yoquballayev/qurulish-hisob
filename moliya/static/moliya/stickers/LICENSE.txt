@@ -1,0 +1,8 @@
+Animatsiyali stikerlar: Google Noto Emoji Animation
+https://googlefonts.github.io/noto-emoji-animation/
+Litsenziya: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+O'lchami kichraytirilgan (112x112, WebP).
+
+1f604 — 😄 foydada
+1f60c — 😌 nolda
+1f62d — 😭 zararda

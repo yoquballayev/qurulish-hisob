@@ -1,5 +1,5 @@
 {% extends "moliya/_app.html" %}
-{% load humanize l10n ui %}
+{% load humanize l10n static ui %}
 {% block title %}{{ obyekt.nomi }} — BOBUR'S PROJECT{% endblock %}
 
 {% block mobile_bar %}
@@ -7,7 +7,7 @@
 <span class="text-sm font-semibold truncate">{{ obyekt.nomi }}</span>
 {% endblock %}
 
-{% block main_pb %}{% if ruxsat.xarajat_qoshish or ruxsat.avans_qoshish %}pb-32 md:pb-12{% else %}pb-12{% endif %}{% endblock %}
+{% block main_pb %}{% if yozish_mumkin and ruxsat.xarajat_qoshish or yozish_mumkin and ruxsat.avans_qoshish %}pb-32 md:pb-12{% else %}pb-12{% endif %}{% endblock %}
 
 {% block content %}
 <!-- Sarlavha -->
@@ -41,16 +41,16 @@
             {% if ruxsat.egami %}{% icon "users" "size-[18px]" %}A’zolar{% else %}{% icon "shield-check" "size-[18px]" %}Ma’lumot{% endif %}
         </button>
         {% if ruxsat.excel_yuklash %}
-        <a href="{% url 'excel_export_obyekt' obyekt.id %}" class="btn btn-secondary px-3 sm:px-4" title="Excelga yuklash">
+        <button type="button" onclick="openModal('excelModal')" class="btn btn-secondary px-3 sm:px-4" title="Excelga yuklash">
             {% icon "file-spreadsheet" "size-[18px]" %}Excel
-        </a>
+        </button>
         {% endif %}
-        {% if ruxsat.xarajat_qoshish %}
+        {% if ruxsat.xarajat_qoshish and yozish_mumkin %}
         <button type="button" onclick="openModal('xarajatModal')" class="btn btn-primary hidden md:inline-flex">
             {% icon "plus" "size-[18px]" %}Xarajat qo‘shish
         </button>
         {% endif %}
-        {% if ruxsat.avans_qoshish %}
+        {% if ruxsat.avans_qoshish and yozish_mumkin %}
         <button type="button" onclick="openModal('avansModal')" class="btn btn-pos hidden md:inline-flex">
             {% icon "plus" "size-[18px]" %}Avans qo‘shish
         </button>
@@ -58,26 +58,66 @@
     </div>
 </div>
 
+<!-- Hisob davri -->
+<div class="mt-6 card p-3 sm:p-3.5 flex flex-col sm:flex-row sm:items-center gap-3">
+    <div class="flex items-center gap-3 flex-1 min-w-0">
+        <div class="size-10 shrink-0 rounded-xl bg-accent-soft text-accent-fg grid place-items-center">{% icon "calendar" "size-5" %}</div>
+        <div class="min-w-0 flex-1">
+            <label for="davrTanlash" class="block text-xs text-muted">Hisob davri</label>
+            <select id="davrTanlash" class="w-full bg-transparent font-semibold text-[15px] truncate -ml-0.5 pr-6 appearance-none cursor-pointer focus:outline-none"
+                    style="background:url(&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239b958d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E&quot;) no-repeat right center / 1rem"
+                    onchange="davrAlmashtir(this.value)">
+                {% for d in davrlar %}
+                <option value="{{ d.id }}" {% if tanlangan_davr and d.id == tanlangan_davr.id %}selected{% endif %}>
+                    {{ d.sarlavha }} · {{ d.boshlangan|date:"d.m.Y" }} — {% if d.yopilgan %}{{ d.yopilgan|date:"d.m.Y" }}{% else %}hozirgacha (joriy){% endif %}
+                </option>
+                {% endfor %}
+                <option value="hammasi" {% if hammasi_rejimi %}selected{% endif %}>Butun loyiha (barcha davrlar)</option>
+            </select>
+        </div>
+    </div>
+    {% if ruxsat.egami and yozish_mumkin %}
+    <button type="button" onclick="openModal('davrYopishModal')" class="btn btn-secondary btn-sm shrink-0">
+        {% icon "history" "size-4" %}Davrni yopish, 0 dan boshlash
+    </button>
+    {% endif %}
+</div>
+{% if not yozish_mumkin %}
+<div class="mt-3 flex items-start gap-2.5 rounded-xl border border-line bg-subtle/70 px-3.5 py-3 text-sm">
+    {% icon "lock" "size-4 shrink-0 mt-0.5 text-muted" %}
+    <p class="flex-1 text-muted">
+        {% if hammasi_rejimi %}Butun loyiha bo‘yicha: barcha davrlar birga ko‘rsatilmoqda.{% else %}Bu davr yopilgan. Yangi xarajat va avanslar joriy davrga qo‘shiladi.{% endif %}
+        <a href="{% url 'obyekt_detail' obyekt.id %}" class="font-medium text-accent-fg hover:underline whitespace-nowrap">Joriy davrga o‘tish</a>
+    </p>
+</div>
+{% endif %}
+
 <!-- Hisob-kitob -->
 {% if ruxsat.xarajat_korish or ruxsat.avans_korish %}
-<div class="mt-6 grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3">
+<div class="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3">
     {% if ruxsat.xarajat_korish %}
     <div class="card p-3.5 sm:p-5">
         <p class="flex items-center gap-1.5 text-[13px] sm:text-sm text-muted">{% icon "receipt" "size-4 hidden sm:block" %}Xarajat</p>
-        <p class="mt-1.5 num font-semibold text-neg text-lg sm:text-2xl truncate">{{ obyekt.jami_xarajat|floatformat:0|intcomma }}</p>
+        <p class="mt-1.5 num font-semibold text-neg text-lg sm:text-2xl truncate">{{ jami.xarajat|floatformat:0|intcomma }}</p>
         <p class="text-xs text-muted">so‘m</p>
     </div>
     {% endif %}
     {% if ruxsat.avans_korish %}
     <div class="card p-3.5 sm:p-5">
         <p class="flex items-center gap-1.5 text-[13px] sm:text-sm text-muted">{% icon "banknote" "size-4 hidden sm:block" %}Avans</p>
-        <p class="mt-1.5 num font-semibold text-pos text-lg sm:text-2xl truncate">{{ obyekt.jami_avans|floatformat:0|intcomma }}</p>
+        <p class="mt-1.5 num font-semibold text-pos text-lg sm:text-2xl truncate">{{ jami.avans|floatformat:0|intcomma }}</p>
         <p class="text-xs text-muted">so‘m</p>
     </div>
-    <div class="card p-3.5 sm:p-5 col-span-2 sm:col-span-1 {% if obyekt.qoldiq < 0 %}border-neg/40{% endif %}">
-        <p class="flex items-center gap-1.5 text-[13px] sm:text-sm text-muted">{% icon "wallet" "size-4 hidden sm:block" %}Qoldiq</p>
-        <p class="mt-1.5 num font-semibold text-lg sm:text-2xl truncate {% if obyekt.qoldiq >= 0 %}text-fg{% else %}text-neg{% endif %}">{{ obyekt.qoldiq|floatformat:0|intcomma }}</p>
-        <p class="text-xs text-muted">so‘m</p>
+    <div class="card p-3.5 sm:p-5 col-span-2 sm:col-span-1 flex items-center gap-3 {% if jami.qoldiq < 0 %}border-neg/40{% endif %}">
+        <div class="min-w-0 flex-1">
+            <p class="flex items-center gap-1.5 text-[13px] sm:text-sm text-muted">{% icon "wallet" "size-4 hidden sm:block" %}Qoldiq</p>
+            <p class="mt-1.5 num font-semibold text-lg sm:text-2xl truncate {% if jami.qoldiq >= 0 %}text-fg{% else %}text-neg{% endif %}">{{ jami.qoldiq|floatformat:0|intcomma }}</p>
+            <p class="text-xs text-muted">so‘m · <span class="font-medium {% if kayfiyat.rang == 'pos' %}text-pos{% elif kayfiyat.rang == 'neg' %}text-neg{% endif %}">{{ kayfiyat.matn }}</span></p>
+        </div>
+        <picture class="shrink-0 stiker" title="{{ kayfiyat.matn }}">
+            <source srcset="{% static 'moliya/stickers/'|add:kayfiyat.kod|add:'.svg' %}" media="(prefers-reduced-motion: reduce)">
+            <img src="{% static 'moliya/stickers/'|add:kayfiyat.kod|add:'.webp' %}" alt="{{ kayfiyat.belgi }}" width="56" height="56" class="size-12 sm:size-14">
+        </picture>
     </div>
     {% endif %}
 </div>
@@ -261,19 +301,33 @@
 <!-- TARIX (LOGLAR) -->
 <div id="tabLoglar" class="hidden mt-4">
     {% if loglar %}
-    <div class="card divide-y divide-line">
-        {% for l in loglar %}
-        <div class="flex gap-3 px-4 py-3">
-            <div class="size-8 shrink-0 rounded-full bg-subtle text-muted grid place-items-center mt-0.5">{% icon "history" "size-4" %}</div>
-            <div class="min-w-0 flex-1">
-                <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span class="badge">{{ l.amal_turi }}</span>
-                    <span class="text-xs text-faint num">{{ l.yaratilgan_sana|date:"d.m.Y H:i" }}</span>
+    <div class="space-y-5">
+        {% regroup loglar by kun as kunlar %}
+        {% for kun in kunlar %}
+        <section>
+            <h3 class="px-1 mb-2 text-sm font-semibold text-muted">{{ kun.grouper|kun_nomi }}</h3>
+            <div class="card divide-y divide-line">
+                {% for l in kun.list %}
+                {% with k=l|log_korinish %}
+                <div class="flex gap-3 px-4 py-3.5">
+                    <div class="size-10 shrink-0 rounded-xl grid place-items-center {{ k.fon }}">{% icon k.icon "size-5" %}</div>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-start justify-between gap-3">
+                            <p class="font-semibold {{ k.matn_rang }}">{{ l.amal_turi }}</p>
+                            {% if k.summa %}<p class="num font-semibold whitespace-nowrap {{ k.summa_rang }}">{{ k.summa }}</p>{% endif %}
+                        </div>
+                        <p class="mt-0.5 text-[15px] text-fg/90 break-words">{{ k.matn }}</p>
+                        <p class="mt-1 flex items-center gap-1.5 text-sm text-muted">
+                            {% icon "user" "size-3.5" %}{{ l.foydalanuvchi.first_name|default:l.foydalanuvchi.username|default:"Noma’lum" }}
+                            <span class="text-faint">·</span>
+                            <span class="num">{{ l.yaratilgan_sana|date:"H:i" }}</span>
+                        </p>
+                    </div>
                 </div>
-                <p class="mt-1 text-sm">{{ l.tavsilot }}</p>
-                <p class="mt-0.5 text-xs text-muted">{{ l.foydalanuvchi.first_name|default:l.foydalanuvchi.username|default:"Noma’lum" }}</p>
+                {% endwith %}
+                {% endfor %}
             </div>
-        </div>
+        </section>
         {% endfor %}
     </div>
     {% else %}
@@ -286,7 +340,7 @@
 {% endblock %}
 
 {% block bottom_bar %}
-{% if ruxsat.xarajat_qoshish or ruxsat.avans_qoshish %}
+{% if yozish_mumkin and ruxsat.xarajat_qoshish or yozish_mumkin and ruxsat.avans_qoshish %}
 <!-- Telefon: pastki amal tugmalari -->
 <div class="md:hidden fixed bottom-0 inset-x-0 z-30 glass border-t border-line pb-safe">
     <div class="flex gap-2 p-3">
@@ -341,7 +395,7 @@
             </form>
 
             <!-- Bir martalik havola -->
-            <form method="POST" action="{% url 'taklif_yaratish' obyekt.id %}" class="space-y-2">
+            <form method="POST" action="{% url 'taklif_yaratish' obyekt.id %}" class="space-y-2" id="taklifForma">
                 {% csrf_token %}
                 <p class="label flex items-center gap-1.5">{% icon "link" "size-4" %}Bir martalik taklif havolasi</p>
                 <div class="flex gap-2">
@@ -349,22 +403,23 @@
                         <option value="klient">Klient</option>
                         <option value="usta">Usta</option>
                     </select>
-                    <button type="submit" class="btn btn-secondary shrink-0">Yaratish</button>
+                    <button type="submit" class="btn btn-secondary shrink-0">{% icon "link" "size-4" %}Yaratish</button>
                 </div>
             </form>
 
-            {% if faol_takliflar %}
-            <div class="space-y-2">
+            <div class="space-y-2" id="taklifRoyxat">
                 {% for t in faol_takliflar %}
-                <div class="flex items-center justify-between gap-2 rounded-lg bg-subtle px-3 py-2">
-                    <span class="text-xs text-muted truncate">{{ t.get_rol_display }} · /join/{{ t.token|slice:":10" }}…</span>
-                    <button type="button" onclick="havolaNusxala('{{ t.token }}', this)" class="btn btn-sm btn-ghost text-accent-fg shrink-0">
-                        {% icon "copy" "size-3.5" %}<span>Nusxalash</span>
-                    </button>
+                <div class="flex items-center justify-between gap-2 rounded-xl bg-subtle px-3 py-2" data-token="{{ t.token }}">
+                    <span class="text-sm text-muted truncate">{{ t.get_rol_display }} uchun havola</span>
+                    <div class="flex shrink-0">
+                        <button type="button" onclick="havolaNusxala('{{ t.token }}', this)" class="btn btn-sm btn-ghost text-accent-fg">
+                            {% icon "copy" "size-4" %}<span>Nusxalash</span>
+                        </button>
+                        <a href="#" onclick="return havolaTelegram('{{ t.token }}')" class="btn btn-sm btn-ghost text-[#229ed9]" aria-label="Telegram orqali yuborish">{% icon "send" "size-4" %}</a>
+                    </div>
                 </div>
                 {% endfor %}
             </div>
-            {% endif %}
 
             <!-- A'zolar -->
             <div class="space-y-3">
@@ -616,6 +671,75 @@
     </div>
 </div>
 {% endif %}
+{% if ruxsat.excel_yuklash %}
+<!-- EXCEL -->
+<div id="excelModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="excelSarlavha">
+    <div class="modal-panel">
+        <div class="modal-head">
+            <h3 id="excelSarlavha" class="font-semibold">Excelga yuklash</h3>
+            <button type="button" onclick="closeModal('excelModal')" class="icon-btn -mr-2" aria-label="Yopish">{% icon "x" "size-5" %}</button>
+        </div>
+        <div class="modal-body space-y-2.5">
+            {% if tanlangan_davr %}
+            <a href="{% url 'excel_export_obyekt' obyekt.id %}?davr={{ tanlangan_davr.id }}" onclick="setTimeout(() => closeModal('excelModal'), 300)"
+               class="flex items-center gap-3 rounded-xl border border-line bg-surface/70 px-4 py-3.5 hover:border-accent transition-colors">
+                <div class="size-10 shrink-0 rounded-xl bg-accent-soft text-accent-fg grid place-items-center">{% icon "calendar" "size-5" %}</div>
+                <div class="min-w-0 flex-1">
+                    <p class="font-semibold">Faqat shu davr</p>
+                    <p class="text-sm text-muted truncate">{{ tanlangan_davr.sarlavha }} · {{ tanlangan_davr.boshlangan|date:"d.m.Y" }} — {% if tanlangan_davr.yopilgan %}{{ tanlangan_davr.yopilgan|date:"d.m.Y" }}{% else %}hozirgacha{% endif %}</p>
+                </div>
+                {% icon "download" "size-5 text-muted" %}
+            </a>
+            {% endif %}
+            <a href="{% url 'excel_export_obyekt' obyekt.id %}" onclick="setTimeout(() => closeModal('excelModal'), 300)"
+               class="flex items-center gap-3 rounded-xl border border-line bg-surface/70 px-4 py-3.5 hover:border-accent transition-colors">
+                <div class="size-10 shrink-0 rounded-xl bg-subtle text-muted grid place-items-center">{% icon "file-spreadsheet" "size-5" %}</div>
+                <div class="min-w-0 flex-1">
+                    <p class="font-semibold">Butun loyiha</p>
+                    <p class="text-sm text-muted">Barcha davrlar, har biri alohida bo‘limda ({{ davrlar|length }} ta)</p>
+                </div>
+                {% icon "download" "size-5 text-muted" %}
+            </a>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+{% if ruxsat.egami and yozish_mumkin %}
+<!-- DAVRNI YOPISH -->
+<div id="davrYopishModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="davrYopishSarlavha">
+    <div class="modal-panel">
+        <div class="modal-head">
+            <h3 id="davrYopishSarlavha" class="font-semibold">«{{ joriy_davr.sarlavha }}»ni yopish</h3>
+            <button type="button" onclick="closeModal('davrYopishModal')" class="icon-btn -mr-2" aria-label="Yopish">{% icon "x" "size-5" %}</button>
+        </div>
+        <form method="POST" action="{% url 'davr_yopish' obyekt.id %}" class="modal-body space-y-4"
+              onsubmit="return confirm('«{{ joriy_davr.sarlavha }}» yopilsinmi? Hisob 0 dan boshlanadi.')">
+            {% csrf_token %}
+            <p class="text-[15px]">Hisob <b>0 dan</b> boshlanadi. Eski yozuvlar o‘chmaydi: ularni «Hisob davri» ro‘yxatidan ko‘rish va Excelga yuklash mumkin.</p>
+            <div class="rounded-xl bg-subtle px-4 py-3 flex items-center justify-between gap-3">
+                <span class="text-muted">Hozirgi qoldiq</span>
+                <span class="num font-semibold {% if jami.qoldiq < 0 %}text-neg{% elif jami.qoldiq > 0 %}text-pos{% endif %}">{{ jami.qoldiq|floatformat:0|intcomma }} so‘m</span>
+            </div>
+            <div>
+                <label class="label" for="yangiDavrNomi">Yangi davr nomi <span class="text-faint font-normal">(ixtiyoriy)</span></label>
+                <input type="text" id="yangiDavrNomi" name="yangi_nomi" maxlength="100" placeholder="{{ joriy_davr.raqam|add:1 }}-davr yoki masalan: Yanvar" class="input">
+            </div>
+            {% if jami.qoldiq != 0 %}
+            <label class="flex items-start gap-3 cursor-pointer">
+                <input type="checkbox" name="qoldiq_otkazish" value="1" class="peer sr-only">
+                <span class="switch mt-0.5"></span>
+                <span class="text-sm">
+                    <span class="font-medium">Qoldiqni yangi davrga o‘tkazish</span>
+                    <span class="block text-muted mt-0.5">{% if jami.qoldiq > 0 %}{{ jami.qoldiq|floatformat:0|intcomma }} so‘m yangi davrga avans bo‘lib tushadi.{% else %}{{ jami.qoldiq|floatformat:0|intcomma }} so‘m qarz yangi davrga xarajat bo‘lib tushadi.{% endif %} Yoqilmasa, yangi davr toza 0 dan boshlanadi.</span>
+                </span>
+            </label>
+            {% endif %}
+            <button type="submit" class="btn btn-primary btn-lg w-full">{% icon "check" "size-[18px]" %}Yopish va 0 dan boshlash</button>
+        </form>
+    </div>
+</div>
+{% endif %}
 {% endblock %}
 
 {% block scripts %}
@@ -671,12 +795,74 @@
         openModal('avansTahrirModal');
     }
 
+    const havola = token => window.location.origin + '/join/' + token + '/';
+
     function havolaNusxala(token, btn) {
         const matn = btn.querySelector('span');
-        navigator.clipboard.writeText(window.location.origin + '/join/' + token + '/').then(() => {
-            matn.textContent = 'Nusxalandi';
-            setTimeout(() => { matn.textContent = 'Nusxalash'; }, 2000);
-        });
+        const tayyor = () => {
+            matn.textContent = 'Nusxalandi ✓';
+            setTimeout(() => { matn.textContent = 'Nusxalash'; }, 2500);
+        };
+        if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(havola(token)).then(tayyor, () => prompt('Havolani nusxalang:', havola(token)));
+        } else {
+            prompt('Havolani nusxalang:', havola(token));
+        }
     }
+
+    function havolaTelegram(token) {
+        const matn = encodeURIComponent('«{{ obyekt.nomi|escapejs }}» obyektiga taklif. Havolani oching:');
+        window.open('https://t.me/share/url?url=' + encodeURIComponent(havola(token)) + '&text=' + matn, '_blank', 'noopener');
+        return false;
+    }
+
+    // Taklif havolasini sahifani yangilamasdan yaratish: havola shu oynaning o'zida chiqadi
+    document.getElementById('taklifForma')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const forma = e.currentTarget;
+        const tugma = forma.querySelector('button[type=submit]');
+        tugma.disabled = true;
+        try {
+            const javob = await fetch(forma.action, {
+                method: 'POST',
+                body: new FormData(forma),
+                headers: { 'X-Requested-With': 'fetch' },
+                credentials: 'same-origin',
+            });
+            if (!javob.ok) throw new Error(javob.status);
+            const d = await javob.json();
+            const qator = document.createElement('div');
+            qator.className = 'flex items-center justify-between gap-2 rounded-xl bg-accent-soft px-3 py-2 ring-1 ring-accent/40';
+            qator.dataset.token = d.token;
+            qator.innerHTML = `
+                <span class="text-sm text-accent-fg font-medium truncate"></span>
+                <div class="flex shrink-0">
+                    <button type="button" class="btn btn-sm btn-ghost text-accent-fg">{% filter escapejs %}{% icon "copy" "size-4" %}{% endfilter %}<span>Nusxalash</span></button>
+                    <a href="#" class="btn btn-sm btn-ghost text-[#229ed9]" aria-label="Telegram orqali yuborish">{% filter escapejs %}{% icon "send" "size-4" %}{% endfilter %}</a>
+                </div>`;
+            qator.querySelector('span').textContent = 'Yangi: ' + d.rol + ' uchun havola';
+            const nusxaTugma = qator.querySelector('button');
+            nusxaTugma.addEventListener('click', () => havolaNusxala(d.token, nusxaTugma));
+            qator.querySelector('a').addEventListener('click', (ev) => { ev.preventDefault(); havolaTelegram(d.token); });
+            document.getElementById('taklifRoyxat').prepend(qator);
+            havolaNusxala(d.token, nusxaTugma);
+        } catch (err) {
+            forma.submit();
+        } finally {
+            tugma.disabled = false;
+        }
+    });
+
+    function davrAlmashtir(qiymat) {
+        const url = new URL(window.location.href);
+        url.searchParams.set('davr', qiymat);
+        url.searchParams.delete('modal');
+        window.location.href = url.toString();
+    }
+
+    {% if ochiq_modal == "guruh" %}
+    openModal('guruhInfoModal');
+    history.replaceState(null, '', window.location.pathname + window.location.search.replace(/([?&])modal=guruh&?/, '$1').replace(/[?&]$/, ''));
+    {% endif %}
 </script>
 {% endblock %}

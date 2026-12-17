@@ -10,9 +10,9 @@
         <p class="text-sm text-muted mt-1">Jami {{ barchasi_soni }} ta obyekt, {{ faol_soni }} tasi faol</p>
     </div>
     <div class="flex items-center gap-2">
-        <a href="{% url 'excel_export_all' %}" class="btn btn-secondary px-3 sm:px-4" title="Barcha obyektlarni Excelga yuklash">
-            {% icon "file-spreadsheet" "size-[18px]" %}Excel
-        </a>
+        <button type="button" onclick="openModal('hisobotModal')" class="btn btn-secondary px-3 sm:px-4" title="Excel hisobot">
+            {% icon "file-spreadsheet" "size-[18px]" %}Hisobot
+        </button>
         <button type="button" onclick="openModal('yangiObyektModal')" class="btn btn-primary hidden md:inline-flex">
             {% icon "plus" "size-[18px]" %}Yangi obyekt
         </button>
@@ -76,14 +76,14 @@
 
         <div class="mt-3 pt-3 border-t border-line flex items-baseline justify-between gap-3">
             {% if item.avans_korish %}
-                <span class="text-sm text-muted">Qoldiq</span>
-                <span class="num text-lg font-semibold {% if ob.qoldiq >= 0 %}text-pos{% else %}text-neg{% endif %}">
-                    {{ ob.qoldiq|floatformat:0|intcomma }} <span class="text-xs font-normal text-muted">so‘m</span>
+                <span class="text-sm text-muted">Qoldiq{% if item.davr.raqam > 1 %} <span class="text-faint">· {{ item.davr.sarlavha }}</span>{% endif %}</span>
+                <span class="num text-lg font-semibold {% if item.qoldiq >= 0 %}text-pos{% else %}text-neg{% endif %}">
+                    {{ item.qoldiq|floatformat:0|intcomma }} <span class="text-xs font-normal text-muted">so‘m</span>
                 </span>
             {% else %}
-                <span class="text-sm text-muted">Jami xarajat</span>
+                <span class="text-sm text-muted">Jami xarajat{% if item.davr.raqam > 1 %} <span class="text-faint">· {{ item.davr.sarlavha }}</span>{% endif %}</span>
                 <span class="num text-lg font-semibold text-neg">
-                    −{{ ob.jami_xarajat|floatformat:0|intcomma }} <span class="text-xs font-normal text-muted">so‘m</span>
+                    −{{ item.jami_xarajat|floatformat:0|intcomma }} <span class="text-xs font-normal text-muted">so‘m</span>
                 </span>
             {% endif %}
         </div>
@@ -127,10 +127,56 @@
         </form>
     </div>
 </div>
+
+<!-- Excel hisobot: sana oralig'i bo'yicha barcha obyektlar -->
+<div id="hisobotModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="hisobotSarlavha">
+    <div class="modal-panel">
+        <div class="modal-head">
+            <h3 id="hisobotSarlavha" class="font-semibold">Excel hisobot</h3>
+            <button type="button" onclick="closeModal('hisobotModal')" class="icon-btn -mr-2" aria-label="Yopish">{% icon "x" "size-5" %}</button>
+        </div>
+        <form method="GET" action="{% url 'excel_export_all' %}" class="modal-body space-y-4" onsubmit="setTimeout(() => closeModal('hisobotModal'), 300)">
+            <p class="text-sm text-muted">Barcha obyektlar bo‘yicha tanlangan sanalar oralig‘idagi xarajat va avanslar.</p>
+            <div>
+                <p class="label">Davr</p>
+                <div class="flex flex-wrap gap-2" id="hisobotTezkor">
+                    <button type="button" class="btn btn-secondary btn-sm ring-accent" data-dan="{{ hisobot_davrlari.bu_oy.0 }}" data-gacha="{{ hisobot_davrlari.bu_oy.1 }}">Bu oy</button>
+                    <button type="button" class="btn btn-secondary btn-sm ring-accent" data-dan="{{ hisobot_davrlari.otgan_oy.0 }}" data-gacha="{{ hisobot_davrlari.otgan_oy.1 }}">O‘tgan oy</button>
+                    <button type="button" class="btn btn-secondary btn-sm ring-accent" data-dan="{{ hisobot_davrlari.bu_yil.0 }}" data-gacha="{{ hisobot_davrlari.bu_yil.1 }}">Bu yil</button>
+                    <button type="button" class="btn btn-secondary btn-sm ring-accent" data-dan="" data-gacha="">Hammasi</button>
+                </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="label" for="hisobotDan">Qaysi sanadan</label>
+                    <input type="date" id="hisobotDan" name="dan" value="{{ hisobot_davrlari.bu_oy.0 }}" class="input">
+                </div>
+                <div>
+                    <label class="label" for="hisobotGacha">Qaysi sanagacha</label>
+                    <input type="date" id="hisobotGacha" name="gacha" value="{{ hisobot_davrlari.bu_oy.1 }}" class="input">
+                </div>
+            </div>
+            <label class="flex items-center gap-3 cursor-pointer">
+                <input type="checkbox" name="holat" value="faol" class="peer sr-only">
+                <span class="switch"></span>
+                <span class="text-sm">Faqat faol obyektlar</span>
+            </label>
+            <button type="submit" class="btn btn-primary btn-lg w-full">{% icon "download" "size-[18px]" %}Excelga yuklash</button>
+        </form>
+    </div>
+</div>
 {% endblock %}
 
 {% block scripts %}
 <script>
+    document.querySelectorAll('#hisobotTezkor [data-dan]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.getElementById('hisobotDan').value = btn.dataset.dan;
+            document.getElementById('hisobotGacha').value = btn.dataset.gacha;
+            document.querySelectorAll('#hisobotTezkor [data-dan]').forEach(b => b.classList.toggle('ring-2', b === btn));
+        });
+    });
+
     function obyektQidirish() {
         const soz = document.getElementById('qidiruvInput').value.trim().toLowerCase();
         let korinadi = 0;

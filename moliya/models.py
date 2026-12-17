@@ -62,6 +62,70 @@ class Obyekt(models.Model):
     def qoldiq(self):
         return self.jami_avans - self.jami_xarajat
 
+    def joriy_davr(self):
+        """Ochiq (joriy) hisob davri. Yo'q bo'lsa, yangisini yaratadi."""
+        davr = self.davrlar.filter(yopilgan__isnull=True).order_by("-raqam").first()
+        if davr is None:
+            oxirgi = self.davrlar.order_by("-raqam").values_list("raqam", flat=True).first() or 0
+            davr = HisobDavri.objects.create(obyekt=self, raqam=oxirgi + 1)
+        return davr
+
+
+class HisobDavri(models.Model):
+    """Loyiha ichidagi hisob-kitob davri.
+
+    Davr yopilganda yangi davr ochiladi va hisob 0 dan boshlanadi.
+    Eski davrlar o'chmaydi: ularni ko'rish va Excelga yuklash mumkin.
+    """
+
+    obyekt = models.ForeignKey(
+        Obyekt, on_delete=models.CASCADE, related_name="davrlar", verbose_name="Obyekt"
+    )
+    raqam = models.PositiveIntegerField(default=1, verbose_name="Tartib raqami")
+    nomi = models.CharField(max_length=100, blank=True, verbose_name="Nomi")
+    boshlangan = models.DateField(default=timezone.localdate, verbose_name="Boshlangan sana")
+    yopilgan = models.DateField(null=True, blank=True, verbose_name="Yopilgan sana")
+    yopgan = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name="Yopgan",
+    )
+    yaratilgan_sana = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Hisob davri"
+        verbose_name_plural = "Hisob davrlari"
+        ordering = ["obyekt", "raqam"]
+        constraints = [
+            models.UniqueConstraint(fields=["obyekt", "raqam"], name="davr_obyekt_raqam_unique"),
+        ]
+
+    def __str__(self):
+        return f"{self.obyekt.nomi} — {self.sarlavha}"
+
+    @property
+    def sarlavha(self):
+        return self.nomi or f"{self.raqam}-davr"
+
+    @property
+    def ochiqmi(self):
+        return self.yopilgan is None
+
+    @property
+    def jami_avans(self):
+        return self.avanslar.aggregate(jami=Sum("summa_uzs"))["jami"] or Decimal("0")
+
+    @property
+    def jami_xarajat(self):
+        return self.xarajatlar.aggregate(jami=Sum("jami_uzs"))["jami"] or Decimal("0")
+
+    @property
+    def qoldiq(self):
+        return self.jami_avans - self.jami_xarajat
+
 
 class ObyektAzosi(models.Model):
     ROL_TANLOVI = (
@@ -175,6 +239,14 @@ class Avans(models.Model):
     obyekt = models.ForeignKey(
         Obyekt, on_delete=models.CASCADE, related_name="avanslar", verbose_name="Obyekt"
     )
+    davr = models.ForeignKey(
+        HisobDavri,
+        on_delete=models.RESTRICT,
+        null=True,
+        blank=True,
+        related_name="avanslar",
+        verbose_name="Hisob davri",
+    )
     sana = models.DateField(default=timezone.localdate, verbose_name="Sana")
     summa = models.DecimalField(max_digits=18, decimal_places=2, verbose_name="Summa")
     valyuta = models.CharField(
@@ -202,6 +274,8 @@ class Avans(models.Model):
         ordering = ["-sana", "-id"]
 
     def save(self, *args, **kwargs):
+        if not self.davr_id:
+            self.davr = self.obyekt.joriy_davr()
         if self.valyuta == "USD":
             self.summa_uzs = self.summa * self.kurs
         else:
@@ -228,6 +302,14 @@ class Xarajat(models.Model):
 
     obyekt = models.ForeignKey(
         Obyekt, on_delete=models.CASCADE, related_name="xarajatlar", verbose_name="Obyekt"
+    )
+    davr = models.ForeignKey(
+        HisobDavri,
+        on_delete=models.RESTRICT,
+        null=True,
+        blank=True,
+        related_name="xarajatlar",
+        verbose_name="Hisob davri",
     )
     kategoriya = models.ForeignKey(
         Kategoriya,
@@ -265,6 +347,8 @@ class Xarajat(models.Model):
         ordering = ["-sana", "-id"]
 
     def save(self, *args, **kwargs):
+        if not self.davr_id:
+            self.davr = self.obyekt.joriy_davr()
         self.jami_uzs = self.miqdor * self.dona_narxi
         super().save(*args, **kwargs)
 

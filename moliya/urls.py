@@ -10,6 +10,7 @@ urlpatterns = [
     path("obyekt/<int:pk>/", views.obyekt_detail, name="obyekt_detail"),
     path("obyekt/qoshish/", views.obyekt_qoshish, name="obyekt_qoshish"),
     path("obyekt/<int:pk>/holat/", views.obyekt_holat_ozgartir, name="obyekt_holat_ozgartir"),
+    path("obyekt/<int:pk>/davr/yopish/", views.davr_yopish, name="davr_yopish"),
 
     path("obyekt/<int:obyekt_id>/azo/qoshish/", views.azo_qoshish, name="azo_qoshish"),
     path("azo/<int:azo_id>/ruxsat/", views.azo_ruxsat_ozgartir, name="azo_ruxsat_ozgartir"),

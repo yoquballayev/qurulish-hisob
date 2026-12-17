@@ -1,0 +1,14 @@
+{% extends "moliya/_auth.html" %}
+{% load static ui %}
+{% block title %}Ro‘yxatdan o‘tish — BOBUR'S PROJECT{% endblock %}
+
+{% block auth_content %}
+<img src="{% static 'moliya/images/boburs-project-logo.png' %}" alt="BOBUR'S PROJECT" class="size-14 rounded-full lg:hidden">
+<div class="mt-6 lg:mt-0 size-12 rounded-2xl bg-accent-soft text-accent-fg grid place-items-center">{% icon "lock" "size-6" %}</div>
+<h1 class="mt-4 text-2xl font-semibold tracking-tight">Faqat taklif orqali</h1>
+<p class="mt-2 text-muted">Bu tizim faqat jamoa a’zolari uchun. Ro‘yxatdan o‘tish uchun loyiha egasidan <b class="font-medium text-fg">taklif havolasini</b> so‘rang va o‘sha havolani oching.</p>
+
+{% include "moliya/_messages.html" with extra_class="mt-6" %}
+
+<a href="{% url 'kirish' %}" class="btn btn-primary btn-lg w-full mt-6">Akkauntim bor — kirish</a>
+{% endblock %}

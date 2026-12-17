@@ -8,7 +8,7 @@ from .views import otp_tekshir_va_tasdiqla, otp_cache_key
 from django.core.cache import cache
 
 from django.contrib.auth import get_user_model
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 import openpyxl
@@ -27,6 +27,8 @@ from .models import (
 User = get_user_model()
 
 
+# Bu testlar ochiq ro'yxatdan o'tish rejimida yozilgan; yopiq rejim alohida tekshiriladi.
+@override_settings(ROYXATDAN_OTISH_OCHIQ=True)
 class QurilishHisobFullTest(TestCase):
     def setUp(self):
         cache.clear()
@@ -1035,7 +1037,7 @@ class QurilishHisobFullTest(TestCase):
 
         self.assertRedirects(
             response,
-            reverse("obyekt_detail", args=[self.obyekt.id]),
+            reverse("obyekt_detail", args=[self.obyekt.id]) + "?modal=guruh",
         )
 
         self.obyekt.refresh_from_db()
@@ -1048,7 +1050,7 @@ class QurilishHisobFullTest(TestCase):
 
         self.assertRedirects(
             response,
-            reverse("obyekt_detail", args=[self.obyekt.id]),
+            reverse("obyekt_detail", args=[self.obyekt.id]) + "?modal=guruh",
         )
 
         self.obyekt.refresh_from_db()
@@ -1089,7 +1091,7 @@ class QurilishHisobFullTest(TestCase):
 
         self.assertRedirects(
             response,
-            reverse("obyekt_detail", args=[self.obyekt.id]),
+            reverse("obyekt_detail", args=[self.obyekt.id]) + "?modal=guruh",
         )
 
         azo = ObyektAzosi.objects.get(
@@ -1113,7 +1115,7 @@ class QurilishHisobFullTest(TestCase):
 
         self.assertRedirects(
             response,
-            reverse("obyekt_detail", args=[self.obyekt.id]),
+            reverse("obyekt_detail", args=[self.obyekt.id]) + "?modal=guruh",
         )
 
         self.assertEqual(
@@ -1139,7 +1141,7 @@ class QurilishHisobFullTest(TestCase):
 
         self.assertRedirects(
             response,
-            reverse("obyekt_detail", args=[self.obyekt.id]),
+            reverse("obyekt_detail", args=[self.obyekt.id]) + "?modal=guruh",
         )
 
         self.assertFalse(
@@ -1165,7 +1167,7 @@ class QurilishHisobFullTest(TestCase):
 
         self.assertRedirects(
             response,
-            reverse("obyekt_detail", args=[self.obyekt.id]),
+            reverse("obyekt_detail", args=[self.obyekt.id]) + "?modal=guruh",
         )
 
         azo.refresh_from_db()
@@ -1229,7 +1231,7 @@ class QurilishHisobFullTest(TestCase):
 
         self.assertRedirects(
             response,
-            reverse("obyekt_detail", args=[self.obyekt.id]),
+            reverse("obyekt_detail", args=[self.obyekt.id]) + "?modal=guruh",
         )
 
         self.assertTrue(
@@ -1243,7 +1245,7 @@ class QurilishHisobFullTest(TestCase):
 
         self.assertRedirects(
             response,
-            reverse("obyekt_detail", args=[self.obyekt.id]),
+            reverse("obyekt_detail", args=[self.obyekt.id]) + "?modal=guruh",
         )
 
         self.assertFalse(
@@ -1262,7 +1264,7 @@ class QurilishHisobFullTest(TestCase):
 
         self.assertRedirects(
             response,
-            reverse("obyekt_detail", args=[self.obyekt.id]),
+            reverse("obyekt_detail", args=[self.obyekt.id]) + "?modal=guruh",
         )
 
         self.assertTrue(
@@ -1945,3 +1947,219 @@ class QurilishHisobFullTest(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
+
+
+class YangiImkoniyatlarTest(TestCase):
+    """Hisob davrlari, Excel hisobotlar, taklif havolasi, yopiq ro'yxatdan o'tish."""
+
+    def setUp(self):
+        cache.clear()
+        self.ega = User.objects.create_user(username="998901112233", password="password123", first_name="Bobur")
+        self.usta = User.objects.create_user(username="998904445566", password="password123", first_name="Usta")
+        self.obyekt = Obyekt.objects.create(nomi="Yunusobod", ega=self.ega)
+        ObyektAzosi.objects.create(
+            obyekt=self.obyekt, foydalanuvchi=self.ega, rol="egasi", **ObyektAzosi.standart_ruxsatlar("egasi")
+        )
+        ObyektAzosi.objects.create(
+            obyekt=self.obyekt, foydalanuvchi=self.usta, rol="usta", **ObyektAzosi.standart_ruxsatlar("usta")
+        )
+
+    def _yozuvlar(self, avans, xarajat, nomi, sana=None):
+        sana = sana or timezone.localdate()
+        Avans.objects.create(obyekt=self.obyekt, summa=Decimal(avans), sana=sana, kiritgan_xodim=self.ega)
+        Xarajat.objects.create(
+            obyekt=self.obyekt, mahsulot_nomi=nomi, miqdor=Decimal("1"), dona_narxi=Decimal(xarajat),
+            sana=sana, kiritgan_xodim=self.ega,
+        )
+
+    @staticmethod
+    def _qiymatlar(ws):
+        return [c.value for row in ws.iter_rows() for c in row if c.value is not None]
+
+    def test_yozuvlar_joriy_davrga_tushadi(self):
+        self._yozuvlar("1000", "300", "Sement")
+        davr = self.obyekt.joriy_davr()
+        self.assertEqual(davr.raqam, 1)
+        self.assertEqual(davr.sarlavha, "1-davr")
+        self.assertEqual(davr.qoldiq, Decimal("700"))
+        self.assertEqual(self.obyekt.davrlar.count(), 1)
+
+    def test_davrni_yopish_hisobni_noldan_boshlaydi(self):
+        self._yozuvlar("1000", "300", "Sement")
+        self.client.force_login(self.ega)
+        res = self.client.post(reverse("davr_yopish", args=[self.obyekt.id]), {"yangi_nomi": "Dekabr"})
+        self.assertRedirects(res, reverse("obyekt_detail", args=[self.obyekt.id]))
+
+        eski, yangi = list(self.obyekt.davrlar.order_by("raqam"))
+        self.assertIsNotNone(eski.yopilgan)
+        self.assertEqual(eski.yopgan, self.ega)
+        self.assertEqual(eski.qoldiq, Decimal("700"))
+        self.assertTrue(yangi.ochiqmi)
+        self.assertEqual(yangi.sarlavha, "Dekabr")
+        self.assertEqual(yangi.qoldiq, Decimal("0"))
+        # Butun loyiha jami o'zgarmaydi
+        self.assertEqual(self.obyekt.qoldiq, Decimal("700"))
+        # Yangi yozuv yangi davrga tushadi
+        self._yozuvlar("50", "20", "Kabel")
+        self.assertEqual(yangi.qoldiq, Decimal("30"))
+        self.assertTrue(AmalLogi.objects.filter(obyekt=self.obyekt, amal_turi="Davr yopildi").exists())
+
+        # Sahifa: joriy davr, eski davr va butun loyiha
+        joriy = self.client.get(reverse("obyekt_detail", args=[self.obyekt.id]))
+        self.assertContains(joriy, "Kabel")
+        self.assertNotContains(joriy, "Sement")
+        eski_sahifa = self.client.get(reverse("obyekt_detail", args=[self.obyekt.id]), {"davr": eski.id})
+        self.assertContains(eski_sahifa, "Sement")
+        self.assertNotContains(eski_sahifa, "Kabel")
+        hammasi = self.client.get(reverse("obyekt_detail", args=[self.obyekt.id]), {"davr": "hammasi"})
+        self.assertContains(hammasi, "Sement")
+        self.assertContains(hammasi, "Kabel")
+
+    def test_davrni_yopishda_qoldiqni_otkazish(self):
+        self._yozuvlar("1000", "300", "Sement")
+        self.client.force_login(self.ega)
+        self.client.post(reverse("davr_yopish", args=[self.obyekt.id]), {"qoldiq_otkazish": "1"})
+        yangi = self.obyekt.joriy_davr()
+        self.assertEqual(yangi.raqam, 2)
+        self.assertEqual(yangi.jami_avans, Decimal("700"))
+        self.assertEqual(yangi.qoldiq, Decimal("700"))
+
+        # Manfiy qoldiq qarz sifatida o'tadi
+        Xarajat.objects.create(obyekt=self.obyekt, mahsulot_nomi="Usta", dona_narxi=Decimal("1000"))
+        self.client.post(reverse("davr_yopish", args=[self.obyekt.id]), {"qoldiq_otkazish": "1"})
+        uchinchi = self.obyekt.joriy_davr()
+        self.assertEqual(uchinchi.raqam, 3)
+        self.assertEqual(uchinchi.qoldiq, Decimal("-300"))
+
+    def test_davrni_faqat_ega_yopadi(self):
+        self.obyekt.joriy_davr()
+        self.client.force_login(self.usta)
+        res = self.client.post(reverse("davr_yopish", args=[self.obyekt.id]))
+        self.assertEqual(res.status_code, 403)
+        self.assertEqual(self.obyekt.davrlar.count(), 1)
+        self.assertEqual(self.client.get(reverse("davr_yopish", args=[self.obyekt.id])).status_code, 405)
+
+    def test_excel_bitta_davr_va_butun_loyiha(self):
+        self._yozuvlar("1000", "300", "Sement")
+        self.client.force_login(self.ega)
+        self.client.post(reverse("davr_yopish", args=[self.obyekt.id]))
+        self._yozuvlar("500", "100", "Kabel")
+        ikkinchi = self.obyekt.joriy_davr()
+
+        res = self.client.get(reverse("excel_export_obyekt", args=[self.obyekt.id]), {"davr": ikkinchi.id})
+        self.assertEqual(res.status_code, 200)
+        qiymatlar = self._qiymatlar(openpyxl.load_workbook(BytesIO(res.content)).active)
+        self.assertIn("Kabel", qiymatlar)
+        self.assertNotIn("Sement", qiymatlar)
+        self.assertIn(400.0, qiymatlar)
+
+        res = self.client.get(reverse("excel_export_obyekt", args=[self.obyekt.id]))
+        qiymatlar = self._qiymatlar(openpyxl.load_workbook(BytesIO(res.content)).active)
+        self.assertIn("Kabel", qiymatlar)
+        self.assertIn("Sement", qiymatlar)
+        self.assertIn("BUTUN LOYIHA BO‘YICHA JAMI (BARCHA DAVRLAR)", qiymatlar)
+        self.assertIn(1100.0, qiymatlar)
+
+        # Boshqa obyektning davri bilan so'rov 404
+        boshqa = Obyekt.objects.create(nomi="Boshqa", ega=self.ega)
+        res = self.client.get(
+            reverse("excel_export_obyekt", args=[self.obyekt.id]), {"davr": boshqa.joriy_davr().id}
+        )
+        self.assertEqual(res.status_code, 404)
+
+    def test_excel_umumiy_hisobot_sana_oraligi(self):
+        bugun = timezone.localdate()
+        self._yozuvlar("1000", "300", "Eski xarajat", sana=bugun - timedelta(days=60))
+        self._yozuvlar("500", "100", "Yangi xarajat", sana=bugun)
+        Obyekt.objects.create(nomi="Bo'sh obyekt", ega=self.ega)
+        self.client.force_login(self.ega)
+
+        res = self.client.get(
+            reverse("excel_export_all"), {"dan": (bugun - timedelta(days=5)).isoformat(), "gacha": bugun.isoformat()}
+        )
+        self.assertEqual(res.status_code, 200)
+        wb = openpyxl.load_workbook(BytesIO(res.content))
+        qiymatlar = self._qiymatlar(wb.active)
+        self.assertIn("Yangi xarajat", qiymatlar)
+        self.assertNotIn("Eski xarajat", qiymatlar)
+        self.assertNotIn("OBYEKT: Bo'sh obyekt", qiymatlar)
+        self.assertIn("Xulosa", wb.sheetnames)
+        xulosa = self._qiymatlar(wb["Xulosa"])
+        self.assertIn("Yunusobod", xulosa)
+        self.assertIn(400.0, xulosa)
+
+        # Noto'g'ri sana e'tiborsiz qoldiriladi
+        res = self.client.get(reverse("excel_export_all"), {"dan": "xato"})
+        self.assertEqual(res.status_code, 200)
+
+    def test_taklif_havolasi_fetch_orqali(self):
+        self.client.force_login(self.ega)
+        res = self.client.post(
+            reverse("taklif_yaratish", args=[self.obyekt.id]), {"rol": "usta"}, HTTP_X_REQUESTED_WITH="fetch"
+        )
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertTrue(data["ok"])
+        taklif = TaklifHavolasi.objects.get(token=data["token"])
+        self.assertEqual(taklif.rol, "usta")
+        self.assertTrue(data["url"].endswith(f"/join/{taklif.token}/"))
+
+        # Oddiy forma: A'zolar oynasi qayta ochiladi
+        res = self.client.post(reverse("taklif_yaratish", args=[self.obyekt.id]), {"rol": "klient"})
+        self.assertRedirects(res, reverse("obyekt_detail", args=[self.obyekt.id]) + "?modal=guruh")
+
+    def test_stiker_qoldiqqa_qarab(self):
+        self.client.force_login(self.ega)
+        url = reverse("obyekt_detail", args=[self.obyekt.id])
+        self.assertContains(self.client.get(url), "Nolda")
+        self._yozuvlar("1000", "300", "Sement")
+        self.assertContains(self.client.get(url), "Foydada")
+        Xarajat.objects.create(obyekt=self.obyekt, mahsulot_nomi="Usta", dona_narxi=Decimal("5000"))
+        self.assertContains(self.client.get(url), "Zararda")
+
+    def test_tarix_yozuvlari_oqishga_qulay(self):
+        self.client.force_login(self.ega)
+        self.client.post(reverse("avans_qoshish"), {"obyekt": self.obyekt.id, "summa": "5000000", "valyuta": "UZS"})
+        self.client.post(reverse("xarajat_qoshish"), {
+            "obyekt": self.obyekt.id, "mahsulot_nomi[]": ["Sement"], "miqdor[]": ["120"],
+            "birlik[]": ["qop"], "dona_narxi[]": ["68000"],
+        })
+        loglar = list(AmalLogi.objects.filter(obyekt=self.obyekt).values_list("tavsilot", flat=True))
+        self.assertIn("5 000 000 so‘m", loglar)
+        self.assertIn("«Sement»: 120 qop × 68 000 = 8 160 000 so‘m", loglar)
+
+
+@override_settings(ROYXATDAN_OTISH_OCHIQ=False)
+class YopiqRoyxatdanOtishTest(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.ega = User.objects.create_user(username="998901112233", password="password123")
+        self.obyekt = Obyekt.objects.create(nomi="Yunusobod", ega=self.ega)
+
+    def test_taklifsiz_royxatdan_otib_bolmaydi(self):
+        res = self.client.get(reverse("royxatdan_otish"))
+        self.assertEqual(res.status_code, 403)
+        self.assertContains(res, "Faqat taklif orqali", status_code=403)
+
+        TelegramOTP.objects.create(telefon="998909998877", telegram_id=1, kod="123456")
+        res = self.client.post(reverse("royxatdan_otish"), {
+            "ism": "Begona", "telefon": "998909998877", "otp_kod": "123456", "parol": "parol123", "parol2": "parol123",
+        })
+        self.assertEqual(res.status_code, 403)
+        self.assertFalse(User.objects.filter(username="998909998877").exists())
+
+        kirish = self.client.get(reverse("kirish"))
+        self.assertNotContains(kirish, reverse("royxatdan_otish"))
+
+    def test_taklif_havolasi_bilan_royxatdan_otish_ochiq(self):
+        taklif = TaklifHavolasi.objects.create(obyekt=self.obyekt, yaratgan=self.ega, rol="usta")
+        join = reverse("taklif_qabul_qilish", args=[taklif.token])
+        res = self.client.get(reverse("royxatdan_otish"), {"next": join})
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Akkaunt yaratish")
+        self.assertContains(self.client.get(reverse("kirish"), {"next": join}), reverse("royxatdan_otish"))
+
+        # Ishlatilgan havola endi ruxsat bermaydi
+        taklif.ishlatilgan = True
+        taklif.save()
+        self.assertEqual(self.client.get(reverse("royxatdan_otish"), {"next": join}).status_code, 403)

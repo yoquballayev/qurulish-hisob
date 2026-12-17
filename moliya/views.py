@@ -2,7 +2,7 @@ from decimal import Decimal
 from django.conf import settings
 import secrets
 from urllib.parse import urlencode, urlsplit
-from datetime import timedelta
+from datetime import date, timedelta
 
 from hashlib import sha256
 from math import ceil
@@ -17,14 +17,16 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.db.models import Q
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import Resolver404, resolve
+from django.urls import Resolver404, resolve, reverse
 from django.utils import timezone
 import openpyxl
 from openpyxl.styles import Alignment, Font, PatternFill
 
-from .models import AmalLogi, Avans, Kategoriya, Obyekt, ObyektAzosi, TaklifHavolasi, Xarajat, TelegramOTP
+from .models import (
+    AmalLogi, Avans, HisobDavri, Kategoriya, Obyekt, ObyektAzosi, TaklifHavolasi, TelegramOTP, Xarajat,
+)
 
 User = get_user_model()
 
@@ -159,6 +161,34 @@ def log_yoz(obyekt, user, amal_turi, tavsilot):
     )
 
 
+def son(qiymat):
+    """Pul va miqdorni o'qishga qulay ko'rinishda: 1250000.00 -> "1 250 000", 2.50 -> "2,5"."""
+    if qiymat is None:
+        return "0"
+    qiymat = Decimal(qiymat)
+    if qiymat == qiymat.to_integral_value():
+        return f"{qiymat:,.0f}".replace(",", " ")
+    butun, kasr = f"{qiymat:,.2f}".split(".")
+    kasr = kasr.rstrip("0")
+    return f"{butun.replace(',', ' ')},{kasr}"
+
+
+def avans_matn(avans):
+    if avans.valyuta == "USD":
+        return f"{son(avans.summa)} $ (kurs {son(avans.kurs)}) = {son(avans.summa_uzs)} so‘m"
+    return f"{son(avans.summa_uzs)} so‘m"
+
+
+def obyekt_url(obyekt_id, modal=None):
+    """Obyekt sahifasi manzili; modal berilsa, sahifa ochilganda o'sha oyna ham ochiladi."""
+    url = reverse("obyekt_detail", args=[obyekt_id])
+    return f"{url}?{urlencode({'modal': modal})}" if modal else url
+
+
+def fetch_sorovmi(request):
+    return request.headers.get("X-Requested-With") == "fetch"
+
+
 def _taklif_token_qollash(request, token):
     if not token:
         return None
@@ -228,6 +258,7 @@ def kirish_view(request):
         return redirect("dashboard")
 
     next_url = xavfsiz_next_url(request)
+    royxatdan_otish_mumkin = royxatdan_otish_ruxsatmi(next_url)
     if request.method == "POST":
         telefon = telefon_tozalash(request.POST.get("telefon"))
         parol = request.POST.get("parol", "")
@@ -240,7 +271,29 @@ def kirish_view(request):
             return redirect("dashboard")
         messages.error(request, "Telefon raqam yoki parol noto‘g‘ri.")
 
-    return render(request, "moliya/login.html", {"next": next_url})
+    return render(
+        request,
+        "moliya/login.html",
+        {"next": next_url, "royxatdan_otish_mumkin": royxatdan_otish_mumkin},
+    )
+
+
+def taklif_havolasi_bilanmi(next_url):
+    """next manzili yaroqli taklif havolasi (/join/<token>/) bo'lsa True."""
+    if not next_url:
+        return False
+    try:
+        mos = resolve(urlsplit(next_url).path)
+    except Resolver404:
+        return False
+    if mos.url_name != "taklif_qabul_qilish":
+        return False
+    taklif = TaklifHavolasi.objects.filter(token=mos.kwargs.get("token", "")).first()
+    return bool(taklif and taklif.yaroqlimi)
+
+
+def royxatdan_otish_ruxsatmi(next_url):
+    return settings.ROYXATDAN_OTISH_OCHIQ or taklif_havolasi_bilanmi(next_url)
 
 
 def royxatdan_otish_view(request):
@@ -248,6 +301,11 @@ def royxatdan_otish_view(request):
         return redirect("dashboard")
 
     next_url = xavfsiz_next_url(request)
+
+    if not royxatdan_otish_ruxsatmi(next_url):
+        if request.method == "POST":
+            messages.error(request, "Ro‘yxatdan o‘tish faqat taklif havolasi orqali mumkin.")
+        return render(request, "moliya/register_yopiq.html", {"next": next_url}, status=403)
 
     if request.method == "POST":
         ism = request.POST.get("ism", "").strip()
@@ -398,15 +456,28 @@ def dashboard(request):
         azo = azoliklar.get(ob.id)
         avans_korish = egami or (azo and azo.avans_korish)
         rol_nomi = "Egasi" if egami else (azo.get_rol_display() if azo else "A’zo")
-        oxirgi_xarajat = ob.xarajatlar.order_by("-sana", "-id").first()
+        davr = ob.joriy_davr()
+        oxirgi_xarajat = davr.xarajatlar.order_by("-sana", "-id").first()
+        jami_xarajat = davr.jami_xarajat
         obyekt_royxat.append({
             "obyekt": ob,
+            "davr": davr,
+            "jami_xarajat": jami_xarajat,
+            "qoldiq": davr.jami_avans - jami_xarajat,
             "avans_korish": avans_korish,
             "rol_nomi": rol_nomi,
             "oxirgi_xarajat": oxirgi_xarajat,
         })
 
+    bugun = timezone.localdate()
+    oy_boshi = bugun.replace(day=1)
+    otgan_oy_oxiri = oy_boshi - timedelta(days=1)
     context = {
+        "hisobot_davrlari": {
+            "bu_oy": (oy_boshi.isoformat(), bugun.isoformat()),
+            "otgan_oy": (otgan_oy_oxiri.replace(day=1).isoformat(), otgan_oy_oxiri.isoformat()),
+            "bu_yil": (bugun.replace(month=1, day=1).isoformat(), bugun.isoformat()),
+        },
         "holat": holat,
         "obyekt_royxat": obyekt_royxat,
         "barchasi_soni": barchasi_soni,
@@ -420,15 +491,41 @@ def dashboard(request):
 def obyekt_detail(request, pk):
     obyekt, ruxsat = get_obyekt_va_ruxsat(request.user, pk)
 
-    xarajatlar = obyekt.xarajatlar.select_related("kategoriya", "kiritgan_xodim").order_by("-sana", "-id")
-    avanslar = obyekt.avanslar.select_related("kiritgan_xodim").order_by("-sana", "-id")
-    loglar = obyekt.loglar.select_related("foydalanuvchi")[:50]
+    joriy_davr = obyekt.joriy_davr()
+    davrlar = list(obyekt.davrlar.order_by("-raqam"))
+    davr_param = request.GET.get("davr", "")
+
+    if davr_param == "hammasi":
+        tanlangan_davr = None
+        xarajat_qs = obyekt.xarajatlar.all()
+        avans_qs = obyekt.avanslar.all()
+        jami = {"avans": obyekt.jami_avans, "xarajat": obyekt.jami_xarajat}
+    else:
+        tanlangan_davr = next((d for d in davrlar if str(d.id) == davr_param), joriy_davr)
+        xarajat_qs = tanlangan_davr.xarajatlar.all()
+        avans_qs = tanlangan_davr.avanslar.all()
+        jami = {"avans": tanlangan_davr.jami_avans, "xarajat": tanlangan_davr.jami_xarajat}
+    jami["qoldiq"] = jami["avans"] - jami["xarajat"]
+
+    xarajatlar = xarajat_qs.select_related("kategoriya", "kiritgan_xodim").order_by("-sana", "-id")
+    avanslar = avans_qs.select_related("kiritgan_xodim").order_by("-sana", "-id")
+    loglar = list(obyekt.loglar.select_related("foydalanuvchi")[:100])
+    for lg in loglar:
+        lg.kun = timezone.localtime(lg.yaratilgan_sana).date()
     azolar = obyekt.azolar.select_related("foydalanuvchi").order_by("id")
     faol_takliflar = [t for t in obyekt.takliflar.order_by("-yaratilgan_sana")[:10] if t.yaroqlimi]
 
     context = {
         "obyekt": obyekt,
         "ruxsat": ruxsat,
+        "joriy_davr": joriy_davr,
+        "davrlar": davrlar,
+        "tanlangan_davr": tanlangan_davr,
+        "hammasi_rejimi": tanlangan_davr is None,
+        "yozish_mumkin": tanlangan_davr is not None and tanlangan_davr.ochiqmi,
+        "jami": jami,
+        "kayfiyat": kayfiyat(jami["qoldiq"]),
+        "ochiq_modal": request.GET.get("modal", ""),
         "xarajatlar": xarajatlar,
         "avanslar": avanslar,
         "loglar": loglar,
@@ -440,6 +537,59 @@ def obyekt_detail(request, pk):
         "bugun": timezone.localdate().isoformat(),
     }
     return render(request, "moliya/obyekt_detail.html", context)
+
+
+def kayfiyat(qoldiq):
+    """Qoldiqqa qarab stiker: foyda - kulgan, nol - xotirjam, zarar - yig'lagan."""
+    if qoldiq > 0:
+        return {"kod": "1f604", "belgi": "😄", "matn": "Foydada", "rang": "pos"}
+    if qoldiq == 0:
+        return {"kod": "1f60c", "belgi": "😌", "matn": "Nolda", "rang": "muted"}
+    return {"kod": "1f62d", "belgi": "😭", "matn": "Zararda", "rang": "neg"}
+
+
+@login_required
+@require_POST
+def davr_yopish(request, pk):
+    obyekt, ruxsat = get_obyekt_va_ruxsat(request.user, pk)
+    if not ruxsat["egami"]:
+        raise PermissionDenied("Faqat obyekt egasi hisob davrini yopa oladi.")
+
+    otkazish = request.POST.get("qoldiq_otkazish") == "1"
+    yangi_nomi = request.POST.get("yangi_nomi", "").strip()[:100]
+
+    with transaction.atomic():
+        Obyekt.objects.select_for_update().get(pk=obyekt.pk)
+        eski = obyekt.joriy_davr()
+        qoldiq = eski.qoldiq
+        bugun = timezone.localdate()
+
+        eski.yopilgan = bugun
+        eski.yopgan = request.user
+        eski.save(update_fields=["yopilgan", "yopgan"])
+
+        yangi = HisobDavri.objects.create(
+            obyekt=obyekt, raqam=eski.raqam + 1, nomi=yangi_nomi, boshlangan=bugun
+        )
+
+        tavsilot = f"«{eski.sarlavha}» yopildi (qoldiq: {son(qoldiq)} so‘m). «{yangi.sarlavha}» 0 dan boshlandi."
+        if otkazish and qoldiq > 0:
+            Avans.objects.create(
+                obyekt=obyekt, davr=yangi, sana=bugun, summa=qoldiq, valyuta="UZS",
+                izoh=f"«{eski.sarlavha}»dan o‘tgan qoldiq", kiritgan_xodim=request.user,
+            )
+            tavsilot += f" Qoldiq {son(qoldiq)} so‘m yangi davrga avans sifatida o‘tkazildi."
+        elif otkazish and qoldiq < 0:
+            Xarajat.objects.create(
+                obyekt=obyekt, davr=yangi, sana=bugun, mahsulot_nomi=f"«{eski.sarlavha}»dan o‘tgan qarz",
+                miqdor=Decimal("1"), birlik="xizmat", dona_narxi=-qoldiq, kiritgan_xodim=request.user,
+            )
+            tavsilot += f" Qarz {son(-qoldiq)} so‘m yangi davrga xarajat sifatida o‘tkazildi."
+
+        log_yoz(obyekt, request.user, "Davr yopildi", tavsilot)
+
+    messages.success(request, f"«{eski.sarlavha}» yopildi. «{yangi.sarlavha}» 0 dan boshlandi.")
+    return redirect("obyekt_detail", pk=obyekt.id)
 
 
 @login_required
@@ -465,6 +615,7 @@ def obyekt_qoshish(request):
         nomi = request.POST.get("nomi", "").strip()
         if nomi:
             obyekt = Obyekt.objects.create(nomi=nomi, ega=request.user)
+            obyekt.joriy_davr()
             ObyektAzosi.objects.get_or_create(
                 obyekt=obyekt,
                 foydalanuvchi=request.user,
@@ -490,7 +641,7 @@ def obyekt_holat_ozgartir(request, pk):
     if request.method == "POST":
         obyekt.faolmi = not obyekt.faolmi
         obyekt.save(update_fields=["faolmi"])
-    return redirect("obyekt_detail", pk=obyekt.id)
+    return redirect(obyekt_url(obyekt.id, "guruh"))
 
 
 @login_required
@@ -532,7 +683,7 @@ def azo_qoshish(request, obyekt_id):
                     "Bu foydalanuvchi allaqachon obyekt a’zosi."
                 )
 
-    return redirect("obyekt_detail", pk=obyekt.id)
+    return redirect(obyekt_url(obyekt.id, "guruh"))
 
 
 @login_required
@@ -552,7 +703,7 @@ def azo_ruxsat_ozgartir(request, azo_id):
         azo.save()
         messages.success(request, f"{azo.foydalanuvchi.first_name or azo.foydalanuvchi.username} ruxsatlari saqlandi.")
 
-    return redirect("obyekt_detail", pk=obyekt.id)
+    return redirect(obyekt_url(obyekt.id, "guruh"))
 
 
 @login_required
@@ -566,7 +717,7 @@ def azo_ochirish(request, azo_id):
         azo.delete()
         messages.success(request, "A’zo obyekt tarkibidan chiqarildi.")
 
-    return redirect("obyekt_detail", pk=obyekt.id)
+    return redirect(obyekt_url(obyekt.id, "guruh"))
 
 
 @login_required
@@ -579,15 +730,22 @@ def taklif_yaratish(request, obyekt_id):
         rol = request.POST.get("rol", "klient")
         if rol not in dict(ObyektAzosi.ROL_TANLOVI):
             rol = "klient"
-        TaklifHavolasi.objects.create(
+        taklif = TaklifHavolasi.objects.create(
             obyekt=obyekt,
             yaratgan=request.user,
             rol=rol,
             token=secrets.token_urlsafe(24),
         )
+        if fetch_sorovmi(request):
+            return JsonResponse({
+                "ok": True,
+                "url": request.build_absolute_uri(reverse("taklif_qabul_qilish", args=[taklif.token])),
+                "token": taklif.token,
+                "rol": taklif.get_rol_display(),
+            })
         messages.success(request, "Bir martalik taklif havolasi yaratildi.")
 
-    return redirect("obyekt_detail", pk=obyekt.id)
+    return redirect(obyekt_url(obyekt.id, "guruh"))
 
 
 # ==================== XARAJAT VA AVANS CRUD + LOGLAR ====================
@@ -629,8 +787,7 @@ def xarajat_qoshish(request):
                 obyekt,
                 request.user,
                 "Xarajat qo‘shildi",
-                f"«{x.mahsulot_nomi}» ({x.miqdor} {x.birlik} × {x.dona_narxi:,.0f}) = {x.jami_uzs:,.0f} so‘m".replace(
-                    ",", " "),
+                f"«{x.mahsulot_nomi}»: {son(x.miqdor)} {x.get_birlik_display().lower()} × {son(x.dona_narxi)} = {son(x.jami_uzs)} so‘m",
             )
 
     return redirect(xavfsiz_referer(request) or "dashboard")
@@ -664,8 +821,7 @@ def xarajat_tahrirlash(request, pk):
             obyekt,
             request.user,
             "Xarajat o‘zgartirildi",
-            f"«{eski_nom}» → «{xarajat.mahsulot_nomi}»: {eski_jami:,.0f} so‘m → {xarajat.jami_uzs:,.0f} so‘m".replace(
-                ",", " "),
+            f"«{eski_nom}» → «{xarajat.mahsulot_nomi}»: {son(eski_jami)} so‘m → {son(xarajat.jami_uzs)} so‘m",
         )
         messages.success(request, "Xarajat o‘zgartirildi va logga yozildi.")
 
@@ -688,7 +844,7 @@ def xarajat_ochirish(request, pk):
             obyekt,
             request.user,
             "Xarajat o‘chirildi",
-            f"«{nom}» ({jami:,.0f} so‘m) o‘chirildi".replace(",", " "),
+            f"«{nom}» o‘chirildi: {son(jami)} so‘m",
         )
         messages.success(request, "Xarajat o‘chirildi va logga yozildi.")
 
@@ -720,7 +876,7 @@ def avans_qoshish(request):
             obyekt,
             request.user,
             "Avans qo‘shildi",
-            f"({avans.summa} {avans.valyuta}) {avans.summa_uzs:,.0f} so‘m qo‘shildi".replace(",", " "),
+            avans_matn(avans) + (f" · {avans.izoh}" if avans.izoh else ""),
         )
 
     return redirect(xavfsiz_referer(request) or "dashboard")
@@ -734,8 +890,7 @@ def avans_tahrirlash(request, pk):
         raise PermissionDenied("Sizda bu avansni tahrirlash ruxsati yo‘q.")
 
     if request.method == "POST":
-        eski_uzs = avans.summa_uzs
-        eski_asl = f"{avans.summa} {avans.valyuta}"
+        eski_matn = avans_matn(avans)
 
         sana = request.POST.get("sana")
         if sana:
@@ -759,14 +914,11 @@ def avans_tahrirlash(request, pk):
         avans.izoh = request.POST.get("izoh", "").strip()
         avans.save()
 
-        yangi_asl = f"{avans.summa} {avans.valyuta}"
-        yangi_uzs = avans.summa_uzs
-
         log_yoz(
             obyekt,
             request.user,
             "Avans o‘zgartirildi",
-            f"({eski_asl}) {eski_uzs:,.0f} so‘m → ({yangi_asl}) {yangi_uzs:,.0f} so‘m".replace(",", " "),
+            f"{eski_matn} → {avans_matn(avans)}",
         )
         messages.success(request, "Avans o‘zgartirildi va logga yozildi.")
 
@@ -781,15 +933,14 @@ def avans_ochirish(request, pk):
         raise PermissionDenied("Sizda bu avansni o‘chirish ruxsati yo‘q.")
 
     if request.method == "POST":
-        asl = f"{avans.summa} {avans.valyuta}"
-        uzs = avans.summa_uzs
+        matn = avans_matn(avans)
         avans.delete()
 
         log_yoz(
             obyekt,
             request.user,
             "Avans o‘chirildi",
-            f"({asl}) {uzs:,.0f} so‘m o‘chirildi".replace(",", " "),
+            f"{matn} o‘chirildi",
         )
         messages.success(request, "Avans o‘chirildi va logga yozildi.")
 
@@ -849,67 +1000,72 @@ def kategoriya_ochirish(request, pk):
 
 # ==================== EXCEL EXPORT ====================
 
+def _excel_sana(qiymat):
+    try:
+        return date.fromisoformat(qiymat) if qiymat else None
+    except ValueError:
+        return None
+
+
+def _sana_filtr(qs, dan, gacha, maydon="sana"):
+    if dan:
+        qs = qs.filter(**{f"{maydon}__gte": dan})
+    if gacha:
+        qs = qs.filter(**{f"{maydon}__lte": gacha})
+    return qs
+
+
 @login_required
 def excel_export(request, pk=None):
+    """Excel hisobot.
+
+    /excel/obyekt/<pk>/            — butun loyiha (barcha davrlar alohida bo'limlarda)
+    /excel/obyekt/<pk>/?davr=<id>  — faqat bitta hisob davri
+    /excel/?dan=...&gacha=...      — barcha obyektlar, sanalar oralig'i bo'yicha (+ "Xulosa" varag'i)
+    """
     wb = openpyxl.Workbook()
     ws = wb.active
-
-    if pk:
-        obyekt, ruxsat = get_obyekt_va_ruxsat(request.user, pk)
-        if not ruxsat["excel_yuklash"]:
-            raise PermissionDenied("Sizda Excel yuklab olish ruxsati yo‘q.")
-        obyektlar = [obyekt]
-        avans_korsat = ruxsat["avans_korish"]
-        fayl_nomi = f"{obyekt.nomi}_hisobot.xlsx"
-        ws.title = "Hisobot"
-        umumiy_rejimi = False
-    else:
-        obyektlar = list(
-            foydalanuvchi_obyektlari(request.user)
-            .filter(Q(ega=request.user) | Q(azolar__foydalanuvchi=request.user, azolar__excel_yuklash=True))
-            .distinct()
-        )
-        avans_korsat = True
-        fayl_nomi = "barcha_obyektlar_hisobot.xlsx"
-        ws.title = "Umumiy hisobot"
-        umumiy_rejimi = True
 
     header_font = Font(bold=True, color="FFFFFF")
     kirim_fill = PatternFill(start_color="065F46", end_color="065F46", fill_type="solid")
     chiqim_fill = PatternFill(start_color="7F1D1D", end_color="7F1D1D", fill_type="solid")
     obyekt_fill = PatternFill(start_color="1E293B", end_color="1E293B", fill_type="solid")
+    davr_fill = PatternFill(start_color="7A5A2D", end_color="7A5A2D", fill_type="solid")
     jami_fill = PatternFill(start_color="0F172A", end_color="0F172A", fill_type="solid")
     bold_font = Font(bold=True)
     num_fmt = "#,##0"
 
-    qator = 1
-    umumiy_avans_jami = Decimal("0")
-    umumiy_xarajat_jami = Decimal("0")
+    holat = {"qator": 1}
 
     def sarlavha_qator(matn, fill):
-        nonlocal qator
-        ws.merge_cells(start_row=qator, start_column=1, end_row=qator, end_column=8)
-        cell = ws.cell(row=qator, column=1, value=matn)
+        q = holat["qator"]
+        ws.merge_cells(start_row=q, start_column=1, end_row=q, end_column=8)
+        cell = ws.cell(row=q, column=1, value=matn)
         cell.font = header_font
         cell.fill = fill
         cell.alignment = Alignment(horizontal="left", vertical="center")
-        qator += 1
+        holat["qator"] += 1
 
     def ustun_sarlavhalari(ustunlar, fill):
-        nonlocal qator
         for col_idx, nom in enumerate(ustunlar, start=1):
-            cell = ws.cell(row=qator, column=col_idx, value=nom)
+            cell = ws.cell(row=holat["qator"], column=col_idx, value=nom)
             cell.font = header_font
             cell.fill = fill
             cell.alignment = Alignment(horizontal="center")
-        qator += 1
+        holat["qator"] += 1
 
-    for ob in obyektlar:
-        if umumiy_rejimi:
-            sarlavha_qator(f"OBYEKT: {ob.nomi}", obyekt_fill)
+    def jami_qator(nomi, qiymat, ustun=3, rang=None):
+        ws.append([""] * (ustun - 1) + [nomi] + [""] * (7 - ustun) + [float(qiymat)])
+        q = holat["qator"]
+        ws.cell(row=q, column=ustun).font = bold_font
+        ws.cell(row=q, column=8).font = Font(bold=True, color=rang) if rang else bold_font
+        ws.cell(row=q, column=8).number_format = num_fmt
+        holat["qator"] += 1
 
-        ob_avans_sum = Decimal("0")
-        ob_xarajat_sum = Decimal("0")
+    def blok(avanslar, xarajatlar, loglar, avans_korsat):
+        """Bitta obyekt yoki davr uchun avans + xarajat jadvali. (avans_jami, xarajat_jami) qaytaradi."""
+        avans_sum = Decimal("0")
+        xarajat_sum = Decimal("0")
 
         if avans_korsat:
             sarlavha_qator("KIRIM (AVANSLAR)", kirim_fill)
@@ -917,13 +1073,8 @@ def excel_export(request, pk=None):
                 ["Sana", "Valyuta", "Kurs", "Asl summa", "Izoh / O‘zgarish", "Kiritgan", "", "Summa (so‘m)"],
                 kirim_fill,
             )
-
-            avans_loglari = list(
-                ob.loglar.filter(amal_turi__icontains="Avans").order_by("yaratilgan_sana", "id")
-            )
-
-            for a in ob.avanslar.select_related("kiritgan_xodim").order_by("sana", "id"):
-                ob_avans_sum += a.summa_uzs
+            for a in avanslar.select_related("kiritgan_xodim").order_by("sana", "id"):
+                avans_sum += a.summa_uzs
                 ws.append([
                     a.sana.strftime("%d.%m.%Y"),
                     a.valyuta,
@@ -934,40 +1085,35 @@ def excel_export(request, pk=None):
                     "",
                     float(a.summa_uzs),
                 ])
-                ws.cell(row=qator, column=4).number_format = "#,##0.00"
-                ws.cell(row=qator, column=8).number_format = num_fmt
-                qator += 1
+                ws.cell(row=holat["qator"], column=4).number_format = "#,##0.00"
+                ws.cell(row=holat["qator"], column=8).number_format = num_fmt
+                holat["qator"] += 1
 
-            for lg in avans_loglari:
-                if "o‘zgartirildi" in lg.amal_turi.lower() or "o‘chirildi" in lg.amal_turi.lower():
-                    ws.append([
-                        lg.yaratilgan_sana.strftime("%d.%m.%Y"),
-                        "LOG",
-                        "",
-                        "",
-                        f"{lg.amal_turi}: {lg.tavsilot}",
-                        lg.foydalanuvchi.first_name or lg.foydalanuvchi.username if lg.foydalanuvchi else "-",
-                        "",
-                        "",
-                    ])
-                    ws.cell(row=qator, column=5).font = Font(italic=True, color="B45309")
-                    qator += 1
+            for lg in loglar:
+                ws.append([
+                    timezone.localtime(lg.yaratilgan_sana).strftime("%d.%m.%Y"),
+                    "LOG",
+                    "",
+                    "",
+                    f"{lg.amal_turi}: {lg.tavsilot}",
+                    lg.foydalanuvchi.first_name or lg.foydalanuvchi.username if lg.foydalanuvchi else "-",
+                    "",
+                    "",
+                ])
+                ws.cell(row=holat["qator"], column=5).font = Font(italic=True, color="B45309")
+                holat["qator"] += 1
 
-            ws.append(["", "", "", "", "JAMI KIRIM (AVANS):", "", "", float(ob_avans_sum)])
-            ws.cell(row=qator, column=5).font = bold_font
-            ws.cell(row=qator, column=8).font = bold_font
-            ws.cell(row=qator, column=8).number_format = num_fmt
-            qator += 2
+            jami_qator("JAMI KIRIM (AVANS):", avans_sum, ustun=5)
+            holat["qator"] += 1
 
         sarlavha_qator("CHIQIM (XARAJATLAR)", chiqim_fill)
         ustun_sarlavhalari(
             ["Sana", "Kategoriya", "Mahsulot / Xizmat", "Miqdor", "Birlik", "Narxi (so‘m)", "Kiritgan", "Jami (so‘m)"],
             chiqim_fill,
         )
-
-        for x in ob.xarajatlar.select_related("kategoriya", "kiritgan_xodim").order_by("sana", "id"):
+        for x in xarajatlar.select_related("kategoriya", "kiritgan_xodim").order_by("sana", "id"):
             qator_jami = x.miqdor * x.dona_narxi
-            ob_xarajat_sum += qator_jami
+            xarajat_sum += qator_jami
             ws.append([
                 x.sana.strftime("%d.%m.%Y"),
                 x.kategoriya.nomi if x.kategoriya else "-",
@@ -978,64 +1124,136 @@ def excel_export(request, pk=None):
                 x.kiritgan_xodim.first_name or x.kiritgan_xodim.username if x.kiritgan_xodim else "-",
                 float(qator_jami),
             ])
-            ws.cell(row=qator, column=6).number_format = num_fmt
-            ws.cell(row=qator, column=8).number_format = num_fmt
-            qator += 1
+            ws.cell(row=holat["qator"], column=6).number_format = num_fmt
+            ws.cell(row=holat["qator"], column=8).number_format = num_fmt
+            holat["qator"] += 1
 
-        ws.append(["", "", "JAMI CHIQIM (XARAJAT):", "", "", "", "", float(ob_xarajat_sum)])
-        ws.cell(row=qator, column=3).font = bold_font
-        ws.cell(row=qator, column=8).font = bold_font
-        ws.cell(row=qator, column=8).number_format = num_fmt
-        qator += 1
+        jami_qator("JAMI CHIQIM (XARAJAT):", xarajat_sum)
 
         if avans_korsat:
-            qoldiq = ob_avans_sum - ob_xarajat_sum
-            holat_nomi = "QOLDIQ:" if qoldiq >= 0 else "YETMADI:"
+            qoldiq = avans_sum - xarajat_sum
+            jami_qator("JAMI AVANS:", avans_sum)
+            jami_qator("JAMI CHIQIM:", xarajat_sum)
+            jami_qator(
+                "QOLDIQ:" if qoldiq >= 0 else "YETMADI:", qoldiq,
+                rang="047857" if qoldiq >= 0 else "B91C1C",
+            )
+            holat["qator"] += 1
 
-            ws.append(["", "", "JAMI AVANS:", "", "", "", "", float(ob_avans_sum)])
-            ws.cell(row=qator, column=3).font = bold_font
-            ws.cell(row=qator, column=8).font = bold_font
-            ws.cell(row=qator, column=8).number_format = num_fmt
-            qator += 1
+        holat["qator"] += 1
+        return avans_sum, xarajat_sum
 
-            ws.append(["", "", "JAMI CHIQIM:", "", "", "", "", float(ob_xarajat_sum)])
-            ws.cell(row=qator, column=3).font = bold_font
-            ws.cell(row=qator, column=8).font = bold_font
-            ws.cell(row=qator, column=8).number_format = num_fmt
-            qator += 1
+    def avans_loglari(ob, dan=None, gacha=None):
+        qs = ob.loglar.filter(amal_turi__icontains="Avans").filter(
+            Q(amal_turi__icontains="o‘zgartirildi") | Q(amal_turi__icontains="o‘chirildi")
+        )
+        return list(_sana_filtr(qs, dan, gacha, "yaratilgan_sana__date").select_related("foydalanuvchi")
+                    .order_by("yaratilgan_sana", "id"))
 
-            ws.append(["", "", holat_nomi, "", "", "", "", float(qoldiq)])
-            ws.cell(row=qator, column=3).font = bold_font
-            ws.cell(row=qator, column=8).font = Font(bold=True, color="047857" if qoldiq >= 0 else "B91C1C")
-            ws.cell(row=qator, column=8).number_format = num_fmt
-            qator += 2
+    def umumiy_jami(sarlavha, avans_jami, xarajat_jami, prefiks):
+        sarlavha_qator(sarlavha, jami_fill)
+        qoldiq = avans_jami - xarajat_jami
+        jami_qator(f"{prefiks} AVANS:", avans_jami)
+        jami_qator(f"{prefiks} CHIQIM:", xarajat_jami)
+        jami_qator(
+            f"{prefiks} QOLDIQ:" if qoldiq >= 0 else f"{prefiks} YETMADI:", qoldiq,
+            rang="047857" if qoldiq >= 0 else "B91C1C",
+        )
 
-            umumiy_avans_jami += ob_avans_sum
+    if pk:
+        obyekt, ruxsat = get_obyekt_va_ruxsat(request.user, pk)
+        if not ruxsat["excel_yuklash"]:
+            raise PermissionDenied("Sizda Excel yuklab olish ruxsati yo‘q.")
+        avans_korsat = ruxsat["avans_korish"]
+        obyekt.joriy_davr()
+        davr_param = request.GET.get("davr", "")
+        if davr_param and davr_param != "hammasi":
+            davrlar = [get_object_or_404(HisobDavri, pk=davr_param, obyekt=obyekt)]
+            fayl_nomi = f"{obyekt.nomi}_{davrlar[0].sarlavha}.xlsx"
+        else:
+            davrlar = list(obyekt.davrlar.order_by("raqam"))
+            fayl_nomi = f"{obyekt.nomi}_hisobot.xlsx"
+        ws.title = "Hisobot"
 
-        umumiy_xarajat_jami += ob_xarajat_sum
-        qator += 1
+        sarlavha_qator(f"OBYEKT: {obyekt.nomi}", obyekt_fill)
+        loyiha_avans = loyiha_xarajat = Decimal("0")
+        for davr in davrlar:
+            oxiri = davr.yopilgan.strftime("%d.%m.%Y") if davr.yopilgan else "hozirgacha"
+            sarlavha_qator(
+                f"{davr.sarlavha.upper()}: {davr.boshlangan.strftime('%d.%m.%Y')} — {oxiri}", davr_fill
+            )
+            a_sum, x_sum = blok(
+                davr.avanslar.all(), davr.xarajatlar.all(),
+                avans_loglari(obyekt, davr.boshlangan if davr.raqam > 1 else None, davr.yopilgan),
+                avans_korsat,
+            )
+            loyiha_avans += a_sum
+            loyiha_xarajat += x_sum
 
-    if umumiy_rejimi:
-        sarlavha_qator("BARCHA OBYEKTLAR BO‘YICHA UMUMIY JAMI", jami_fill)
-        umumiy_qoldiq = umumiy_avans_jami - umumiy_xarajat_jami
-        umumiy_holat = "UMUMIY QOLDIQ:" if umumiy_qoldiq >= 0 else "UMUMIY YETMADI:"
+        if len(davrlar) > 1 and avans_korsat:
+            umumiy_jami("BUTUN LOYIHA BO‘YICHA JAMI (BARCHA DAVRLAR)", loyiha_avans, loyiha_xarajat, "LOYIHA")
+    else:
+        dan = _excel_sana(request.GET.get("dan"))
+        gacha = _excel_sana(request.GET.get("gacha"))
+        obyektlar_qs = (
+            foydalanuvchi_obyektlari(request.user)
+            .filter(Q(ega=request.user) | Q(azolar__foydalanuvchi=request.user, azolar__excel_yuklash=True))
+            .distinct()
+        )
+        if request.GET.get("holat") == "faol":
+            obyektlar_qs = obyektlar_qs.filter(faolmi=True)
+        obyektlar = list(obyektlar_qs)
 
-        ws.append(["", "", "UMUMIY AVANS:", "", "", "", "", float(umumiy_avans_jami)])
-        ws.cell(row=qator, column=3).font = bold_font
-        ws.cell(row=qator, column=8).font = bold_font
-        ws.cell(row=qator, column=8).number_format = num_fmt
-        qator += 1
+        if dan or gacha:
+            fayl_nomi = f"hisobot_{dan or 'boshidan'}_{gacha or 'hozirgacha'}.xlsx"
+            oraliq = f"{dan.strftime('%d.%m.%Y') if dan else 'boshidan'} — {gacha.strftime('%d.%m.%Y') if gacha else 'hozirgacha'}"
+        else:
+            fayl_nomi = "barcha_obyektlar_hisobot.xlsx"
+            oraliq = "Barcha vaqt"
+        ws.title = "Umumiy hisobot"
 
-        ws.append(["", "", "UMUMIY CHIQIM:", "", "", "", "", float(umumiy_xarajat_jami)])
-        ws.cell(row=qator, column=3).font = bold_font
-        ws.cell(row=qator, column=8).font = bold_font
-        ws.cell(row=qator, column=8).number_format = num_fmt
-        qator += 1
+        sarlavha_qator(f"HISOBOT: {oraliq}", jami_fill)
+        holat["qator"] += 1
 
-        ws.append(["", "", umumiy_holat, "", "", "", "", float(umumiy_qoldiq)])
-        ws.cell(row=qator, column=3).font = bold_font
-        ws.cell(row=qator, column=8).font = Font(bold=True, color="047857" if umumiy_qoldiq >= 0 else "B91C1C")
-        ws.cell(row=qator, column=8).number_format = num_fmt
+        xulosa = []
+        umumiy_avans = umumiy_xarajat = Decimal("0")
+        for ob in obyektlar:
+            avanslar = _sana_filtr(ob.avanslar.all(), dan, gacha)
+            xarajatlar = _sana_filtr(ob.xarajatlar.all(), dan, gacha)
+            if (dan or gacha) and not avanslar.exists() and not xarajatlar.exists():
+                continue
+            sarlavha_qator(f"OBYEKT: {ob.nomi}", obyekt_fill)
+            a_sum, x_sum = blok(avanslar, xarajatlar, avans_loglari(ob, dan, gacha), True)
+            umumiy_avans += a_sum
+            umumiy_xarajat += x_sum
+            xulosa.append((ob, a_sum, x_sum))
+
+        umumiy_jami("BARCHA OBYEKTLAR BO‘YICHA UMUMIY JAMI", umumiy_avans, umumiy_xarajat, "UMUMIY")
+
+        # Ikkinchi varaq: har bir obyekt bitta qatorda
+        xs = wb.create_sheet("Xulosa")
+        xs.append([f"Hisobot: {oraliq}"])
+        xs.cell(row=1, column=1).font = Font(bold=True, size=13)
+        xs.append([])
+        xs.append(["Obyekt", "Holati", "Avans (so‘m)", "Xarajat (so‘m)", "Qoldiq (so‘m)"])
+        for col in range(1, 6):
+            c = xs.cell(row=3, column=col)
+            c.font = header_font
+            c.fill = obyekt_fill
+        for ob, a_sum, x_sum in xulosa:
+            xs.append([ob.nomi, "Faol" if ob.faolmi else "Tugagan", float(a_sum), float(x_sum), float(a_sum - x_sum)])
+            q = xs.max_row
+            for col in (3, 4, 5):
+                xs.cell(row=q, column=col).number_format = num_fmt
+            xs.cell(row=q, column=5).font = Font(color="047857" if a_sum - x_sum >= 0 else "B91C1C")
+        xs.append(["JAMI", "", float(umumiy_avans), float(umumiy_xarajat), float(umumiy_avans - umumiy_xarajat)])
+        q = xs.max_row
+        for col in range(1, 6):
+            xs.cell(row=q, column=col).font = bold_font
+        for col in (3, 4, 5):
+            xs.cell(row=q, column=col).number_format = num_fmt
+        for i, w in enumerate([32, 12, 18, 18, 18], start=1):
+            xs.column_dimensions[openpyxl.utils.get_column_letter(i)].width = w
 
     kengliklar = [13, 18, 28, 12, 12, 16, 18, 20]
     for i, w in enumerate(kengliklar, start=1):
