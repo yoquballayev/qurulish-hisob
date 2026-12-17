@@ -29,3 +29,27 @@ echo "OK: $FINAL"
 
 # Eski zaxiralarni faqat yangisi muvaffaqiyatli yaratilgandan keyin tozalash
 find "$BACKUP_DIR" -name 'db_*.sql.gz' -mtime +"$KEEP_DAYS" -delete
+
+# Nusxani yopiq Telegram kanalga yuborish (.env da ZAXIRA_KANAL_ID bo'lsa).
+# Server yo'qolsa ham zaxira Telegramda qoladi. Yuborilmasa, zaxira baribir serverda turadi.
+env_qiymat() {
+  [ -f .env ] || return 0
+  { grep -E "^$1=" .env || true; } | tail -n 1 | cut -d= -f2- | tr -d '\r' | sed -e 's/^["'"'"']//' -e 's/["'"'"']$//'
+}
+KANAL="$(env_qiymat ZAXIRA_KANAL_ID)"
+TOKEN="$(env_qiymat TELEGRAM_BOT_TOKEN)"
+if [ -n "$KANAL" ] && [ -n "$TOKEN" ]; then
+  HAJM=$(stat -c %s "$FINAL")
+  if [ "$HAJM" -gt 49000000 ]; then
+    echo "OGOHLANTIRISH: zaxira 49 MB dan katta, Telegramga yuborilmadi." >&2
+  # Token buyruq qatorida ko'rinmasligi uchun manzil curl'ga stdin orqali beriladi
+  elif printf 'url = "https://api.telegram.org/bot%s/sendDocument"\n' "$TOKEN" | curl -sS --fail -o /dev/null --max-time 120 -K - \
+      -F chat_id="$KANAL" \
+      -F disable_notification=true \
+      -F caption="📦 Zaxira $(date '+%d.%m.%Y %H:%M') · $(du -h "$FINAL" | cut -f1)" \
+      -F document=@"$FINAL"; then
+    echo "OK: Telegram kanalga yuborildi"
+  else
+    echo "OGOHLANTIRISH: Telegram kanalga yuborilmadi (zaxira serverda saqlandi)." >&2
+  fi
+fi

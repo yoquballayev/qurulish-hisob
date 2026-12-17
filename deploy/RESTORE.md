@@ -21,6 +21,8 @@ Diqqat: tiklash joriy bazaning ustiga yozadi. Avval hozirgi holatning zaxirasini
 5. Ishga tushiring: `docker compose start web bot`
 6. Tekshiring: saytga kirib ma'lumotlar bor-yo'qligini ko'ring.
 
-Muhim: zaxiralar shu serverning o'zida turadi. Server yo'qolsa ular ham yo'qoladi.
-Muntazam ravishda `backups/` ni boshqa joyga nusxalang (masalan: `scp` yoki `rclone`).
+Muhim: zaxiralar shu serverning o'zida ham turadi. `.env` da `ZAXIRA_KANAL_ID` bo'lsa,
+har bir zaxira yopiq Telegram kanalga ham yuboriladi. Server yo'qolsa, kanaldan oxirgi
+`.sql.gz` faylni yuklab oling va serverga ko'chiring, keyin yuqoridagi qadamlar bilan tiklang:
+`scp db_YYYY-MM-DD_HHMMSS.sql.gz root@SERVER_IP:/srv/qurulish-hisob/backups/`
 Restore'ni haqiqiy ma'lumot kiritishdan oldin sinab ko'ring.

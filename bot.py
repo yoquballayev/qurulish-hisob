@@ -215,6 +215,19 @@ async def contact_handler(message: Message):
     )
 
 
+@dp.channel_post(F.text.in_({"/kanal_id", "/id"}))
+async def kanal_id_handler(message: Message):
+    """Zaxira kanalini sozlash: kanalga /kanal_id yozilsa, bot kanal ID'sini aytadi."""
+    if message.chat.type != "channel":
+        return
+    await message.answer(
+        f"Kanal ID: <code>{message.chat.id}</code>\n\n"
+        "Serverdagi .env fayliga shu qatorni qo‘shing:\n"
+        f"<code>ZAXIRA_KANAL_ID={message.chat.id}</code>",
+        parse_mode="HTML",
+    )
+
+
 @dp.message()
 async def fallback_handler(message: Message):
     kb = ReplyKeyboardMarkup(
@@ -241,7 +254,7 @@ async def main():
 
     logger.info("Qurilish Hisob Telegram bot ishga tushmoqda.")
 
-    await dp.start_polling(bot)
+    await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
 
 
 if __name__ == "__main__":
