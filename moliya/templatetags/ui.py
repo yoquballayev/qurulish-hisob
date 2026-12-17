@@ -122,6 +122,7 @@ def log_matn_tozalash(matn):
 
 # (kalit so'z, belgi, fon, matn rangi)
 _LOG_TURLARI = [
+    ("klient", "send", "bg-accent-soft text-accent-fg", ""),
     ("davr", "history", "bg-accent-soft text-accent-fg", "text-accent-fg"),
     ("usta", "hard-hat", "bg-neg-soft text-neg", ""),
     ("xarajat", "receipt", "bg-neg-soft text-neg", ""),

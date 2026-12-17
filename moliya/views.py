@@ -26,6 +26,7 @@ import openpyxl
 from openpyxl.styles import Alignment, Font, PatternFill
 
 from .kurs import dollar_kursi
+from . import telegram_xabar
 from .models import (
     AmalLogi, Avans, HisobDavri, Kategoriya, Obyekt, ObyektAzosi, TaklifHavolasi, TelegramOTP, Xarajat,
 )
@@ -161,6 +162,27 @@ def log_yoz(obyekt, user, amal_turi, tavsilot):
         amal_turi=amal_turi,
         tavsilot=tavsilot,
     )
+
+
+def joriy_qoldiq(obyekt):
+    return obyekt.joriy_davr().qoldiq
+
+
+def minus_tekshir(request, obyekt, oldingi_qoldiq, sabab):
+    """Qoldiq 0 dan yuqori bo'lib, endi minusga tushgan bo'lsa, klientlarga Telegram xabar."""
+    if oldingi_qoldiq < 0:
+        return
+    qoldiq = joriy_qoldiq(obyekt)
+    if qoldiq >= 0:
+        return
+    havola = request.build_absolute_uri(reverse("obyekt_detail", args=[obyekt.id]))
+    ismlar = telegram_xabar.minus_klientlarga(obyekt, qoldiq, sabab, havola)
+    if ismlar:
+        log_yoz(
+            obyekt, request.user, "Klientga xabar",
+            f"Hisob minusga tushdi — {son(qoldiq)} so‘m. Telegram xabar yuborildi: {', '.join(ismlar)}",
+        )
+        messages.info(request, f"Hisob minusga tushdi. Klientga Telegram xabar yuborildi: {', '.join(ismlar)}.")
 
 
 def raqam(qiymat, standart="0"):
@@ -814,6 +836,7 @@ def xarajat_qoshish(request):
             raise PermissionDenied("Sizda bu obyektga xarajat qo‘shish ruxsati yo‘q.")
 
         sana = request.POST.get("sana") or timezone.localdate()
+        oldingi_qoldiq = joriy_qoldiq(obyekt)
 
         if request.POST.get("tur") == "usta":
             usta = request.POST.get("usta", "").strip()[:120]
@@ -825,6 +848,8 @@ def xarajat_qoshish(request):
                     miqdor=Decimal("1"), birlik="xizmat", dona_narxi=summa, kiritgan_xodim=request.user,
                 )
                 log_yoz(obyekt, request.user, "Usta haqi to‘landi", f"{usta} — {ish}: {son(summa)} so‘m")
+                minus_tekshir(request, obyekt, oldingi_qoldiq,
+                              f"Oxirgi xarajat: {usta} (usta haqi) — {telegram_xabar.pul(summa)} so‘m")
             else:
                 messages.error(request, "Usta ismi va summasini kiriting.")
             return redirect(xavfsiz_referer(request) or "dashboard")
@@ -835,6 +860,7 @@ def xarajat_qoshish(request):
         birliklar = request.POST.getlist("birlik[]")
         narxlar = request.POST.getlist("dona_narxi[]")
 
+        qoshilganlar = []
         for i in range(len(nomlar)):
             nomi = nomlar[i].strip()
             if not nomi:
@@ -860,6 +886,16 @@ def xarajat_qoshish(request):
                 "Xarajat qo‘shildi",
                 f"{x.mahsulot_nomi} — {son(x.miqdor)} {x.get_birlik_display().lower()} × {son(x.dona_narxi)} = {son(x.jami_uzs)} so‘m",
             )
+            qoshilganlar.append(x)
+
+        if qoshilganlar:
+            if len(qoshilganlar) == 1:
+                x = qoshilganlar[0]
+                sabab = f"Oxirgi xarajat: {x.mahsulot_nomi} — {telegram_xabar.pul(x.jami_uzs)} so‘m"
+            else:
+                jami = sum((x.jami_uzs for x in qoshilganlar), Decimal("0"))
+                sabab = f"Oxirgi xarajatlar: {len(qoshilganlar)} ta, jami {telegram_xabar.pul(jami)} so‘m"
+            minus_tekshir(request, obyekt, oldingi_qoldiq, sabab)
 
     return redirect(xavfsiz_referer(request) or "dashboard")
 
@@ -874,6 +910,7 @@ def xarajat_tahrirlash(request, pk):
     if request.method == "POST":
         eski_jami = xarajat.jami_uzs
         eski_nom = xarajat.mahsulot_nomi
+        oldingi_qoldiq = joriy_qoldiq(obyekt)
 
         sana = request.POST.get("sana")
         if sana:
@@ -898,6 +935,8 @@ def xarajat_tahrirlash(request, pk):
             (f"{eski_nom} → {xarajat.mahsulot_nomi}" if eski_nom != xarajat.mahsulot_nomi else xarajat.mahsulot_nomi)
             + f" — {son(eski_jami)} so‘m → {son(xarajat.jami_uzs)} so‘m",
         )
+        minus_tekshir(request, obyekt, oldingi_qoldiq,
+                      f"Xarajat o‘zgartirildi: {xarajat.mahsulot_nomi} — {telegram_xabar.pul(xarajat.jami_uzs)} so‘m")
         messages.success(request, "Xarajat o‘zgartirildi va logga yozildi.")
 
     return redirect("obyekt_detail", pk=obyekt.id)
@@ -972,6 +1011,7 @@ def avans_tahrirlash(request, pk):
 
     if request.method == "POST":
         eski_matn = avans_matn(avans)
+        oldingi_qoldiq = joriy_qoldiq(obyekt)
 
         sana = request.POST.get("sana")
         if sana:
@@ -1005,6 +1045,7 @@ def avans_tahrirlash(request, pk):
             "Avans o‘zgartirildi",
             f"{eski_matn} → {avans_matn(avans)}",
         )
+        minus_tekshir(request, obyekt, oldingi_qoldiq, "Sabab: avans summasi o‘zgartirildi.")
         messages.success(request, "Avans o‘zgartirildi va logga yozildi.")
 
     return redirect("obyekt_detail", pk=obyekt.id)
@@ -1019,6 +1060,7 @@ def avans_ochirish(request, pk):
 
     if request.method == "POST":
         matn = avans_matn(avans)
+        oldingi_qoldiq = joriy_qoldiq(obyekt)
         avans.delete()
 
         log_yoz(
@@ -1027,6 +1069,7 @@ def avans_ochirish(request, pk):
             "Avans o‘chirildi",
             f"{matn} o‘chirildi",
         )
+        minus_tekshir(request, obyekt, oldingi_qoldiq, "Sabab: avans o‘chirildi.")
         messages.success(request, "Avans o‘chirildi va logga yozildi.")
 
     return redirect("obyekt_detail", pk=obyekt.id)

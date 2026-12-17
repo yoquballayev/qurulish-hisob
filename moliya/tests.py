@@ -2309,3 +2309,71 @@ class YopiqRoyxatdanOtishTest(TestCase):
         taklif.ishlatilgan = True
         taklif.save()
         self.assertEqual(self.client.get(reverse("royxatdan_otish"), {"next": join}).status_code, 403)
+
+
+@override_settings(TELEGRAM_BOT_TOKEN="test-token")
+class KlientMinusXabariTest(TestCase):
+    """Hisob minusga tushganda faqat klientga Telegram xabar boradi."""
+
+    def setUp(self):
+        self.ega = User.objects.create_user(username="998901112233", password="password123", first_name="Bobur")
+        self.klient = User.objects.create_user(username="998907778899", password="password123", first_name="Jamshid")
+        self.usta = User.objects.create_user(username="998904445566", password="password123", first_name="Usta")
+        self.obyekt = Obyekt.objects.create(nomi="Yunusobod", ega=self.ega)
+        for user, rol in ((self.ega, "egasi"), (self.klient, "klient"), (self.usta, "usta")):
+            ObyektAzosi.objects.create(
+                obyekt=self.obyekt, foydalanuvchi=user, rol=rol, **ObyektAzosi.standart_ruxsatlar(rol)
+            )
+            TelegramOTP.objects.create(telefon=user.username, telegram_id=int(user.username[-6:]), kod="111111")
+        self.client.force_login(self.ega)
+        Avans.objects.create(obyekt=self.obyekt, sana=timezone.localdate(), summa=Decimal("10000000"),
+                             kiritgan_xodim=self.ega)
+        patcher = mock.patch("moliya.telegram_xabar.fonda_ishlat", side_effect=lambda f, *a: f(*a))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def xarajat(self, narx, nomi="Armatura"):
+        return self.client.post(reverse("xarajat_qoshish"), {
+            "obyekt": self.obyekt.id, "mahsulot_nomi[]": nomi, "miqdor[]": "1",
+            "birlik[]": "dona", "dona_narxi[]": narx,
+        })
+
+    def test_minusga_tushganda_faqat_klientga_bir_marta(self):
+        with mock.patch("moliya.telegram_xabar._yubor", return_value=True) as yubor:
+            self.xarajat("4.000.000")              # qoldiq 6 mln, xabar yo'q
+            self.assertEqual(yubor.call_count, 0)
+
+            self.xarajat("11.600.000")             # qoldiq -5,6 mln, xabar
+            self.assertEqual(yubor.call_count, 1)
+            chat_id, matn = yubor.call_args.args
+            self.assertEqual(chat_id, 778899)       # faqat klient
+            self.assertIn("Yunusobod: hisob minusga tushdi.", matn)
+            self.assertIn("Qoldiq: −5.600.000 so‘m", matn)
+            self.assertIn("Oxirgi xarajat: Armatura — 11.600.000 so‘m", matn)
+            self.assertIn(f"http://testserver/obyekt/{self.obyekt.id}/", matn)
+
+            self.xarajat("100.000")                # allaqachon minusda: takror yo'q
+            self.assertEqual(yubor.call_count, 1)
+
+        self.assertTrue(AmalLogi.objects.filter(amal_turi="Klientga xabar", tavsilot__contains="Jamshid").exists())
+
+    def test_avans_ochirilsa_ham_xabar(self):
+        self.xarajat("8.000.000")
+        avans = Avans.objects.get(obyekt=self.obyekt)
+        with mock.patch("moliya.telegram_xabar._yubor", return_value=True) as yubor:
+            self.client.post(reverse("avans_ochirish", args=[avans.id]))
+        self.assertEqual(yubor.call_count, 1)
+        self.assertIn("avans o‘chirildi", yubor.call_args.args[1])
+
+    def test_qoldiqni_korolmaydigan_yoki_telegramsiz_klientga_bormaydi(self):
+        ObyektAzosi.objects.filter(foydalanuvchi=self.klient).update(avans_korish=False)
+        with mock.patch("moliya.telegram_xabar._yubor", return_value=True) as yubor:
+            self.xarajat("12.000.000")
+        self.assertEqual(yubor.call_count, 0)
+        self.assertFalse(AmalLogi.objects.filter(amal_turi="Klientga xabar").exists())
+
+    def test_telegram_ishlamasa_sayt_buzilmaydi(self):
+        with mock.patch("moliya.telegram_xabar.urllib.request.urlopen", side_effect=OSError("tarmoq yo'q")):
+            res = self.xarajat("12.000.000")
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(Xarajat.objects.filter(obyekt=self.obyekt).count(), 1)
