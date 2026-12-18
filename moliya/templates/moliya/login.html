@@ -23,8 +23,14 @@
     <button type="submit" class="btn btn-primary btn-lg w-full">Kirish</button>
 </form>
 
+{% if royxatdan_otish_mumkin %}
 <p class="mt-6 text-center text-sm text-muted">
     Akkauntingiz yo‘qmi?
     <a href="{% url 'royxatdan_otish' %}{% if next %}?next={{ next }}{% endif %}" class="font-medium text-accent-fg hover:underline">Ro‘yxatdan o‘tish</a>
 </p>
+{% else %}
+<p class="mt-6 text-center text-sm text-muted">
+    Akkauntingiz yo‘qmi? Loyiha egasidan taklif havolasini so‘rang.
+</p>
+{% endif %}
 {% endblock %}

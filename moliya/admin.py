@@ -1,7 +1,7 @@
 from django.contrib import admin
 from unfold.admin import ModelAdmin
 
-from .models import Avans, Kategoriya, Obyekt, ObyektAzosi, TaklifHavolasi, TelegramOTP, Xarajat
+from .models import Avans, HisobDavri, Kategoriya, Obyekt, ObyektAzosi, TaklifHavolasi, TelegramOTP, Xarajat
 
 
 @admin.register(Kategoriya)
@@ -16,6 +16,13 @@ class ObyektAdmin(ModelAdmin):
     list_display = ("nomi", "ega", "faolmi", "yaratilgan_sana")
     list_filter = ("faolmi", "ega")
     search_fields = ("nomi",)
+
+
+@admin.register(HisobDavri)
+class HisobDavriAdmin(ModelAdmin):
+    list_display = ("obyekt", "raqam", "nomi", "boshlangan", "yopilgan", "yopgan")
+    list_filter = ("obyekt",)
+    search_fields = ("obyekt__nomi", "nomi")
 
 
 @admin.register(ObyektAzosi)
@@ -33,16 +40,16 @@ class TaklifHavolasiAdmin(ModelAdmin):
 
 @admin.register(Avans)
 class AvansAdmin(ModelAdmin):
-    list_display = ("obyekt", "sana", "summa", "valyuta", "summa_uzs", "izoh")
+    list_display = ("obyekt", "davr", "sana", "summa", "valyuta", "summa_uzs", "izoh")
     list_filter = ("obyekt", "valyuta", "sana")
     search_fields = ("obyekt__nomi", "izoh")
 
 
 @admin.register(Xarajat)
 class XarajatAdmin(ModelAdmin):
-    list_display = ("obyekt", "sana", "mahsulot_nomi", "kategoriya", "miqdor", "birlik", "dona_narxi", "jami_uzs")
+    list_display = ("obyekt", "davr", "sana", "mahsulot_nomi", "usta", "miqdor", "birlik", "dona_narxi", "jami_uzs")
     list_filter = ("obyekt", "kategoriya", "sana")
-    search_fields = ("mahsulot_nomi", "obyekt__nomi", "izoh")
+    search_fields = ("mahsulot_nomi", "usta", "obyekt__nomi", "izoh")
 
 
 @admin.register(TelegramOTP)

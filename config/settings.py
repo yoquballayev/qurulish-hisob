@@ -68,6 +68,10 @@ TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
 # Ro‘yxatdan o‘tish sahifasidagi "Telegram botni ochish" tugmasi uchun (@ belgisisiz).
 TELEGRAM_BOT_USERNAME = os.environ.get("TELEGRAM_BOT_USERNAME", "regesterhisobbot").lstrip("@")
 
+# Ro'yxatdan o'tish: False (standart) — faqat obyekt egasi bergan taklif havolasi orqali.
+# True — istalgan odam o'zi ro'yxatdan o'ta oladi.
+ROYXATDAN_OTISH_OCHIQ = os.environ.get("ROYXATDAN_OTISH_OCHIQ", "False").lower() == "true"
+
 # Application definition
 
 INSTALLED_APPS = [

@@ -2,7 +2,12 @@
 
 Ishlatish:  {% load ui %}  {% icon "plus" "size-4" %}
 """
+import re
+from datetime import timedelta
+from decimal import Decimal, InvalidOperation
+
 from django import template
+from django.utils import timezone
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 
@@ -64,3 +69,113 @@ def icon(name, css="size-5", stroke="2"):
         css,
         mark_safe(inner),
     )
+
+
+OYLAR = [
+    "yanvar", "fevral", "mart", "aprel", "may", "iyun",
+    "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr",
+]
+
+
+@register.filter
+def kun_nomi(sana):
+    """Tarix guruhlari uchun: "Bugun", "Kecha" yoki "5-dekabr, 2026"."""
+    if not sana:
+        return ""
+    bugun = timezone.localdate()
+    if sana == bugun:
+        return "Bugun"
+    if sana == bugun - timedelta(days=1):
+        return "Kecha"
+    yil = "" if sana.year == bugun.year else f", {sana.year}"
+    return f"{sana.day}-{OYLAR[sana.month - 1]}{yil}"
+
+
+def _son(matn):
+    try:
+        q = Decimal(matn)
+    except InvalidOperation:
+        return matn
+    if q == q.to_integral_value():
+        return f"{q:,.0f}".replace(",", " ")
+    butun, kasr = f"{q:,.2f}".split(".")
+    return f"{butun.replace(',', ' ')},{kasr.rstrip('0')}"
+
+
+_KASR = re.compile(r"(?<![\d,])\d+\.\d+(?![\d.])")
+_UZUN_SON = re.compile(r"(?<![\d ,.])\d{4,}(?![\d.,])")
+_SUMMA = re.compile(r"(\d[\d ]*(?:,\d+)?) so‘m")
+
+
+def log_matn_tozalash(matn):
+    """Eski yozuvlardagi "5000000.00 UZS", "120.00" kabi raqamlarni "5 000 000", "120" ko'rinishiga keltiradi."""
+    matn = _KASR.sub(lambda m: _son(m.group(0)), matn)
+    matn = _UZUN_SON.sub(lambda m: _son(m.group(0)), matn)
+    matn = re.sub(r"\((\d[\d ,]*) UZS\) ", "", matn)
+    matn = matn.replace(" USD)", " $)")
+    # Eski yozuvlardagi «Sement»: ... -> Sement — ...
+    matn = re.sub(r"«([^»]*)»:\s*", r"\1 — ", matn)
+    matn = re.sub(r"«([^»]*)» o‘chirildi:\s*", r"\1 — ", matn)
+    matn = re.sub(r"«([^»]*)»", r"\1", matn)
+    return matn
+
+
+# (kalit so'z, belgi, fon, matn rangi)
+_LOG_TURLARI = [
+    ("klient", "send", "bg-accent-soft text-accent-fg", ""),
+    ("davr", "history", "bg-accent-soft text-accent-fg", "text-accent-fg"),
+    ("usta", "hard-hat", "bg-neg-soft text-neg", ""),
+    ("xarajat", "receipt", "bg-neg-soft text-neg", ""),
+    ("avans", "banknote", "bg-pos-soft text-pos", ""),
+    ("a’zo", "users", "bg-subtle text-muted", ""),
+]
+
+
+@register.filter
+def log_korinish(log):
+    """Tarix yozuvi uchun belgi, rang va asosiy summa."""
+    turi = (log.amal_turi or "").lower()
+    matn = log_matn_tozalash(log.tavsilot or "")
+    icon_nomi, fon, matn_rang = "history", "bg-subtle text-muted", ""
+    for kalit, ic, f, r in _LOG_TURLARI:
+        if kalit in turi:
+            icon_nomi, fon, matn_rang = ic, f, r
+            break
+
+    ochirildi = "o‘chirildi" in turi
+    ozgardi = "o‘zgartirildi" in turi
+    if ochirildi:
+        icon_nomi, fon = "trash-2", "bg-subtle text-muted"
+    elif ozgardi:
+        icon_nomi = "pencil"
+        fon = fon.replace("bg-neg-soft", "bg-accent-soft").replace("bg-pos-soft", "bg-accent-soft")
+        fon = fon.replace("text-neg", "text-accent-fg").replace("text-pos", "text-accent-fg")
+
+    summalar = _SUMMA.findall(matn)
+    summa, summa_rang = "", ""
+    if summalar and "davr" not in turi:
+        oxirgi = summalar[-1].strip()
+        if ochirildi:
+            summa, summa_rang = oxirgi, "text-muted line-through"
+        elif ozgardi:
+            summa, summa_rang = f"→ {oxirgi}", "text-accent-fg"
+        elif "xarajat" in turi or "usta" in turi:
+            summa, summa_rang = f"−{oxirgi}", "text-neg"
+        elif "avans" in turi:
+            summa, summa_rang = f"+{oxirgi}", "text-pos"
+    # "Sement — 120 qop × ..." : nomi qalin, qolgani oddiy matn
+    nomi, qolgani = "", matn
+    if " — " in matn:
+        nomi, qolgani = matn.split(" — ", 1)
+    # Raqamlar qatorga bo'linib ketmasin: "9 800 000" bir butun turadi
+    qolgani = re.sub(r"(?<=\d) (?=\d{3}\b)", "\u00a0", qolgani)
+    return {
+        "icon": icon_nomi,
+        "fon": fon,
+        "matn_rang": matn_rang,
+        "matn": matn,
+        "nomi": nomi,
+        "qolgani": qolgani,
+        "summa": summa,
+        "summa_rang": summa_rang,
+    }

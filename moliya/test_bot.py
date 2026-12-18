@@ -308,3 +308,14 @@ class TelegramBotTests(TestCase):
 
         self.assertIn("Raqamni yuborish", matn)
         self.assertIsNotNone(kwargs["reply_markup"])
+
+
+class ZaxiraKanalTests(TestCase):
+    def test_kanal_id_aytiladi(self):
+        xabar = SimpleNamespace(chat=SimpleNamespace(type="channel", id=-1001234567890), answer=AsyncMock())
+        async_to_sync(telegram_bot.kanal_id_handler)(xabar)
+        matn = xabar.answer.call_args.args[0]
+        self.assertIn("ZAXIRA_KANAL_ID=-1001234567890", matn)
+
+    def test_kanal_postlari_tinglanadi(self):
+        self.assertIn("channel_post", telegram_bot.dp.resolve_used_update_types())
