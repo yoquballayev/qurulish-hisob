@@ -748,6 +748,26 @@
                 </div>
                 {% icon "download" "size-5 text-muted" %}
             </a>
+            {% if tanlangan_davr %}
+            <a href="{% url 'pdf_export_obyekt' obyekt.id %}?davr={{ tanlangan_davr.id }}" onclick="setTimeout(() => closeModal('excelModal'), 300)"
+               class="flex items-center gap-3 rounded-xl border border-line bg-surface/70 px-4 py-3.5 hover:border-accent transition-colors">
+                <div class="size-10 shrink-0 rounded-xl bg-accent-soft text-accent-fg grid place-items-center">{% icon "receipt" "size-5" %}</div>
+                <div class="min-w-0 flex-1">
+                    <p class="font-semibold">PDF: faqat shu davr</p>
+                    <p class="text-sm text-muted">Telefonda oson ochiladi</p>
+                </div>
+                {% icon "download" "size-5 text-muted" %}
+            </a>
+            {% endif %}
+            <a href="{% url 'pdf_export_obyekt' obyekt.id %}" onclick="setTimeout(() => closeModal('excelModal'), 300)"
+               class="flex items-center gap-3 rounded-xl border border-line bg-surface/70 px-4 py-3.5 hover:border-accent transition-colors">
+                <div class="size-10 shrink-0 rounded-xl bg-subtle text-muted grid place-items-center">{% icon "receipt" "size-5" %}</div>
+                <div class="min-w-0 flex-1">
+                    <p class="font-semibold">PDF: butun loyiha</p>
+                    <p class="text-sm text-muted">Barcha davrlar bitta faylda</p>
+                </div>
+                {% icon "download" "size-5 text-muted" %}
+            </a>
         </div>
     </div>
 </div>

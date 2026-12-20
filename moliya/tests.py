@@ -2377,3 +2377,39 @@ class KlientMinusXabariTest(TestCase):
             res = self.xarajat("12.000.000")
         self.assertEqual(res.status_code, 302)
         self.assertEqual(Xarajat.objects.filter(obyekt=self.obyekt).count(), 1)
+
+
+class PdfHisobotTest(TestCase):
+    """PDF hisobot: fayl to'g'ri chiqadi va ruxsat Excel bilan bir xil tekshiriladi."""
+
+    def setUp(self):
+        self.ega = User.objects.create_user(username="998901112233", password="password123", first_name="Bobur")
+        self.begona = User.objects.create_user(username="998900000000", password="password123")
+        self.obyekt = Obyekt.objects.create(nomi="Yunusobod ‘4’", ega=self.ega)
+        ObyektAzosi.objects.create(
+            obyekt=self.obyekt, foydalanuvchi=self.ega, rol="egasi", **ObyektAzosi.standart_ruxsatlar("egasi")
+        )
+        Avans.objects.create(obyekt=self.obyekt, sana=timezone.localdate(), summa=Decimal("5000000"),
+                             kiritgan_xodim=self.ega)
+        Xarajat.objects.create(obyekt=self.obyekt, sana=timezone.localdate(), mahsulot_nomi="Sement",
+                               miqdor=Decimal("2.5"), birlik="qop", dona_narxi=Decimal("68000"),
+                               usta="Akmal usta", kiritgan_xodim=self.ega)
+
+    def test_pdf_yuklanadi_va_modal_tugmasi_bor(self):
+        self.client.force_login(self.ega)
+        res = self.client.get(reverse("pdf_export_obyekt", args=[self.obyekt.id]))
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res["Content-Type"], "application/pdf")
+        self.assertTrue(res.content.startswith(b"%PDF"))
+        self.assertIn("attachment", res["Content-Disposition"])
+        davr = self.obyekt.joriy_davr()
+        res = self.client.get(reverse("pdf_export_obyekt", args=[self.obyekt.id]), {"davr": davr.id})
+        self.assertEqual(res.status_code, 200)
+        sahifa = self.client.get(reverse("obyekt_detail", args=[self.obyekt.id]))
+        self.assertContains(sahifa, "PDF: butun loyiha")
+        self.assertContains(sahifa, reverse("pdf_export_obyekt", args=[self.obyekt.id]))
+
+    def test_begona_odamga_pdf_berilmaydi(self):
+        self.client.force_login(self.begona)
+        res = self.client.get(reverse("pdf_export_obyekt", args=[self.obyekt.id]))
+        self.assertEqual(res.status_code, 403)
