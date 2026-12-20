@@ -2,7 +2,7 @@ from decimal import Decimal
 from django.conf import settings
 import re
 import secrets
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 from datetime import date, timedelta
 
 from hashlib import sha256
@@ -1503,3 +1503,24 @@ def otp_tekshir_va_tasdiqla(
     cache.delete(phone_lock)
 
     return {"status": "ok"}
+
+@login_required
+def pdf_export(request, pk):
+    """PDF hisobot: /pdf/obyekt/<pk>/ (butun loyiha) yoki ?davr=<id> (bitta davr)."""
+    obyekt, ruxsat = get_obyekt_va_ruxsat(request.user, pk)
+    if not ruxsat["excel_yuklash"]:
+        raise PermissionDenied("Sizda hisobot yuklab olish ruxsati yo‘q.")
+    obyekt.joriy_davr()
+    davr_param = request.GET.get("davr", "")
+    if davr_param and davr_param != "hammasi":
+        davrlar = [get_object_or_404(HisobDavri, pk=davr_param, obyekt=obyekt)]
+        fayl_nomi = f"{obyekt.nomi}_{davrlar[0].sarlavha}.pdf"
+    else:
+        davrlar = list(obyekt.davrlar.order_by("raqam"))
+        fayl_nomi = f"{obyekt.nomi}_hisobot.pdf"
+
+    from .pdf_hisobot import pdf_yarat
+
+    javob = HttpResponse(pdf_yarat(obyekt, davrlar, ruxsat["avans_korish"]), content_type="application/pdf")
+    javob["Content-Disposition"] = f"attachment; filename*=UTF-8''{quote(fayl_nomi)}"
+    return javob
